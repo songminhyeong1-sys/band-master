@@ -25,19 +25,25 @@ describe('barsDue', () => {
 });
 
 describe('JamScheduler', () => {
-  function setup(opts: { beat?: number; offsetSec?: number; lookaheadMs?: () => number } = {}) {
+  function setup(opts: {
+    beat?: number; offsetSec?: number; lookaheadMs?: () => number; latencySec?: number; withCtxNow?: boolean;
+    running?: () => boolean; onGridChange?: () => void;
+  } = {}) {
     const clock = { now: 1800 };
     const played: ScheduledNote[][] = [];
     const starts: number[] = [];
     let grid = { ...g };
     const s = new JamScheduler({
       perfNow: () => clock.now,
-      anchor: () => ({ ctxTime: clock.now / 1000, perfMs: clock.now, latencySec: 0 }),
+      anchor: () => ({ ctxTime: clock.now / 1000, perfMs: clock.now, latencySec: opts.latencySec ?? 0 }),
       grid: () => grid,
       render: () => [{ part: 'drums', beat: opts.beat ?? 1, dur: 0.5, midi: 36, vel: 0.8, drum: true, offsetSec: opts.offsetSec ?? 0 }],
       play: (n) => played.push(n),
       onBarStart: (bar) => starts.push(bar),
       lookaheadMs: opts.lookaheadMs,
+      ctxNow: opts.withCtxNow ? () => clock.now / 1000 : undefined,
+      running: opts.running,
+      onGridChange: opts.onGridChange,
     });
     return { s, clock, played, starts, setGrid: (x: typeof g) => (grid = x) };
   }
@@ -95,5 +101,69 @@ describe('JamScheduler', () => {
     s.stop();
     vi.advanceTimersByTime(100);
     expect(ticks).toBe(4);
+  });
+
+  it('출력 지연 200ms: 400ms 앞 마디도 예약한다(ctxNow 있을 때만)', () => {
+    const lat = setup({ latencySec: 0.2, withCtxNow: true });
+    lat.clock.now = 1600; // 마디 1 시작까지 400ms
+    lat.s.tick();
+    expect(lat.starts).toEqual([1]);
+    expect(lat.played[0][0].ctxTime).toBeCloseTo(2.5 - 0.2);
+    const noDep = setup({ latencySec: 0.2 });
+    noDep.clock.now = 1600;
+    noDep.s.tick();
+    expect(noDep.starts).toEqual([]);
+  });
+  it('ctxNow보다 이른 음은 버린다(audioNow보다 늦어도)', () => {
+    // 지연 0.2: now 1800 → audioNow 1.6, ctxNow 1.8. 마디 1 시작 ctx 1.8, offset -0.05 → 1.75 < 1.8 → 버림
+    const withDep = setup({ beat: 0, offsetSec: -0.05, latencySec: 0.2, withCtxNow: true });
+    withDep.s.tick();
+    expect(withDep.played.length).toBe(0);
+    const without = setup({ beat: 0, offsetSec: -0.05, latencySec: 0.2 });
+    without.s.tick();
+    expect(without.played.length).toBe(1);
+  });
+  it('오디오가 멈춘 동안은 예약하지 않고, 재개하면 지금 이후 첫 마디만(쌓인 마디 없음)', () => {
+    let on = false;
+    const { s, clock, played, starts } = setup({ running: () => on });
+    s.tick();
+    clock.now = 5000;
+    s.tick();
+    expect(played.length).toBe(0);
+    expect(starts).toEqual([]);
+    on = true;
+    clock.now = 9900;
+    s.tick();
+    expect(starts).toEqual([5]);
+    expect(played.length).toBe(1);
+  });
+  it('멈추면 lastBar를 비운다: 같은 마디도 재개 뒤 다시 예약 가능', () => {
+    let on = true;
+    const { s, played } = setup({ running: () => on });
+    s.tick();
+    on = false;
+    s.tick();
+    on = true;
+    s.tick();
+    expect(played.length).toBe(2);
+  });
+  it('onGridChange: 첫 tick에는 안 불리고 origin·bpm·meter가 바뀔 때 불린다', () => {
+    let n = 0;
+    const { s, setGrid } = setup({ onGridChange: () => n++ });
+    s.tick();
+    expect(n).toBe(0);
+    s.tick();
+    expect(n).toBe(0);
+    setGrid({ originMs: 100, bpm: 120, meter: 4 });
+    s.tick();
+    expect(n).toBe(1);
+    setGrid({ originMs: 100, bpm: 100, meter: 4 });
+    s.tick();
+    expect(n).toBe(2);
+    setGrid({ originMs: 100, bpm: 100, meter: 3 });
+    s.tick();
+    expect(n).toBe(3);
+    s.tick();
+    expect(n).toBe(3);
   });
 });

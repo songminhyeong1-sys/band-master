@@ -11,6 +11,9 @@ import type { ScheduledNote } from './scheduler';
 const FLOOR = 0.0001;
 const RELEASE_SEC = 0.15;
 const END_PAD = 0.02;
+const NOISE_PAD = 0.05;
+const STOP_FADE_TC = 0.01;
+const STOP_FADE_SEC = 0.05;
 
 const midiHz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -21,11 +24,16 @@ export function createSynthBackend(ctx: AudioContext, mixer: Mixer): Backend {
   const nd = noise.getChannelData(0);
   for (let i = 0; i < noiseLen; i++) nd[i] = Math.random() * 2 - 1;
 
-  const live = new Set<AudioScheduledSourceNode>();
-  const track = (s: AudioScheduledSourceNode) => {
-    live.add(s);
+  /** 울리는 소스와 그 엔벨로프 게인, 끝나면 끊을 체인 노드, 시작 시각 */
+  interface Live { env: GainNode; nodes: AudioNode[]; start: number }
+  const live = new Map<AudioScheduledSourceNode, Live>();
+  const track = (s: AudioScheduledSourceNode, env: GainNode, nodes: AudioNode[], start: number) => {
+    live.set(s, { env, nodes, start });
     s.onended = () => {
       live.delete(s);
+      // 끝난 소리의 노드를 끊어 그래프에 쌓이지 않게 한다
+      s.disconnect();
+      for (const n of nodes) n.disconnect();
     };
   };
 
@@ -43,16 +51,21 @@ export function createSynthBackend(ctx: AudioContext, mixer: Mixer): Backend {
     const src = ctx.createBufferSource();
     src.buffer = noise;
     let node: AudioNode = src;
+    const chain: AudioNode[] = [];
     for (const [type, hz] of filters) {
       const f = ctx.createBiquadFilter();
       f.type = type;
       f.frequency.value = hz;
       node.connect(f);
+      chain.push(f);
       node = f;
     }
-    node.connect(percGain(t, peak, decay, out));
-    track(src);
-    src.start(t);
+    const env = percGain(t, peak, decay, out);
+    node.connect(env);
+    track(src, env, [...chain, env], t);
+    // 매번 같은 구간이 나지 않게 버퍼 안 무작위 위치에서 시작(끝까지 버퍼에 들어가도록)
+    const room = Math.max(0, noiseLen / ctx.sampleRate - decay - END_PAD - NOISE_PAD);
+    src.start(t, Math.random() * room);
     src.stop(t + decay + END_PAD);
   }
 
@@ -61,8 +74,9 @@ export function createSynthBackend(ctx: AudioContext, mixer: Mixer): Backend {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(fromHz, t);
     osc.frequency.exponentialRampToValueAtTime(toHz, t + sweep);
-    osc.connect(percGain(t, peak, decay, out));
-    track(osc);
+    const env = percGain(t, peak, decay, out);
+    osc.connect(env);
+    track(osc, env, [env], t);
     osc.start(t);
     osc.stop(t + decay + END_PAD);
   }
@@ -103,20 +117,22 @@ export function createSynthBackend(ctx: AudioContext, mixer: Mixer): Backend {
     const env = ctx.createGain();
     env.gain.setValueAtTime(FLOOR, t);
     env.gain.linearRampToValueAtTime(peak, t + v.attack);
-    let level = peak;
-    if (v.attack + v.decay <= hold) {
-      level = Math.max(peak * v.sustain, FLOOR);
-      env.gain.linearRampToValueAtTime(level, t + v.attack + v.decay);
-    }
+    // 감쇠는 min(decay, 남은 길이)만큼. 짧은 음은 sustain까지 못 내려가고 도달한 레벨에서 릴리스한다
+    const sustainLevel = Math.max(peak * v.sustain, FLOOR);
+    const decayLen = Math.min(v.decay, hold - v.attack);
+    const level = Math.max(peak + (sustainLevel - peak) * (decayLen / v.decay), FLOOR);
+    env.gain.linearRampToValueAtTime(level, t + v.attack + decayLen);
     env.gain.setValueAtTime(level, end);
     env.gain.exponentialRampToValueAtTime(FLOOR, end + RELEASE_SEC);
 
     let sink: AudioNode = env;
+    const chain: AudioNode[] = [env];
     if (v.lowpass !== null) {
       const f = ctx.createBiquadFilter();
       f.type = 'lowpass';
       f.frequency.value = v.lowpass;
       f.connect(env);
+      chain.push(f);
       sink = f;
     }
     env.connect(out);
@@ -126,7 +142,7 @@ export function createSynthBackend(ctx: AudioContext, mixer: Mixer): Backend {
     osc.type = v.wave;
     osc.frequency.value = midiHz(n.midi);
     osc.connect(sink);
-    track(osc);
+    track(osc, env, chain, t);
     osc.start(t);
     osc.stop(stopAt);
     if (v.octave) {
@@ -137,7 +153,7 @@ export function createSynthBackend(ctx: AudioContext, mixer: Mixer): Backend {
       ug.gain.value = 0.3;
       up.connect(ug);
       ug.connect(sink);
-      track(up);
+      track(up, env, [ug], t);
       up.start(t);
       up.stop(stopAt);
     }
@@ -156,9 +172,18 @@ export function createSynthBackend(ctx: AudioContext, mixer: Mixer): Backend {
       }
     },
     stopAll() {
-      for (const s of live) {
+      const now = ctx.currentTime;
+      for (const [src, { env, start }] of live) {
         try {
-          s.stop();
+          if (start > now) {
+            src.stop(); // 아직 시작 전: 바로 취소
+          } else {
+            // 울리는 중: 0.01초 시정수로 줄이고 0.05초 뒤 멈춘다(딸깍 방지)
+            env.gain.cancelScheduledValues(now);
+            env.gain.setValueAtTime(env.gain.value, now); // 어느 브라우저에서나 안전한 현재값 고정
+            env.gain.setTargetAtTime(0, now, STOP_FADE_TC);
+            src.stop(now + STOP_FADE_SEC);
+          }
         } catch {
           // 이미 끝난 소스
         }

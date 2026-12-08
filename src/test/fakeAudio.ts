@@ -1,5 +1,5 @@
 /** 테스트용 가짜 AudioContext. jsdom에는 WebAudio가 없어서, 만든 노드와 파라미터 호출을 기록만 한다 */
-export interface ParamCall { fn: string; value: number; time: number }
+export interface ParamCall { fn: string; value: number; time: number; tc?: number }
 
 export class FakeParam {
   value: number;
@@ -8,7 +8,7 @@ export class FakeParam {
   setValueAtTime(value: number, time: number) { this.calls.push({ fn: 'set', value, time }); return this; }
   linearRampToValueAtTime(value: number, time: number) { this.calls.push({ fn: 'linear', value, time }); return this; }
   exponentialRampToValueAtTime(value: number, time: number) { this.calls.push({ fn: 'exp', value, time }); return this; }
-  setTargetAtTime(value: number, time: number) { this.calls.push({ fn: 'target', value, time }); return this; }
+  setTargetAtTime(value: number, time: number, tc?: number) { this.calls.push({ fn: 'target', value, time, tc }); return this; }
   cancelScheduledValues(time: number) { this.calls.push({ fn: 'cancel', value: 0, time }); return this; }
 }
 
@@ -16,6 +16,7 @@ export class FakeNode {
   connected: unknown[] = [];
   disconnected = false;
   starts: number[] = [];
+  startOffsets: (number | undefined)[] = [];
   stops: number[] = [];
   onended: (() => void) | null = null;
   gain = new FakeParam(1);
@@ -33,7 +34,7 @@ export class FakeNode {
   constructor(public kind: string, private ctx: FakeContext) {}
   connect(n: unknown) { this.connected.push(n); return n; }
   disconnect() { this.disconnected = true; }
-  start(t?: number) { this.starts.push(t ?? this.ctx.currentTime); }
+  start(t?: number, offset?: number) { this.starts.push(t ?? this.ctx.currentTime); this.startOffsets.push(offset); }
   /** 인자 없이 부르면 "지금" 끄기 */
   stop(t?: number) { this.stops.push(t ?? this.ctx.currentTime); }
 }

@@ -69,10 +69,40 @@ describe('createMixer (가짜 컨텍스트)', () => {
     last = master.gain.calls.filter((c) => c.fn === 'linear').at(-1)!;
     expect(last.value).toBeCloseTo(0.8);
   });
-  it('setGenreGain은 장르 게인 노드 값을 바꾼다', () => {
+  it('setGenreGain은 0.03초 시정수로 부드럽게 바꾼다(atTime 없으면 지금)', () => {
     const ctx = fakeContext();
     const m = createMixer(ctx);
+    ctx.currentTime = 4;
     m.setGenreGain(0.7);
-    expect(ctx.ofKind('gain').some((g) => g.gain.value === 0.7)).toBe(true);
+    m.setGenreGain(0.9, 6);
+    const calls = ctx.ofKind('gain').flatMap((g) => g.gain.calls.filter((c) => c.fn === 'target'));
+    expect(calls).toEqual([
+      { fn: 'target', value: 0.7, time: 4, tc: 0.03 },
+      { fn: 'target', value: 0.9, time: 6, tc: 0.03 },
+    ]);
+  });
+  it('그래프: 모든 파트 입력이 로우패스를 거쳐 destination에 닿고, 리버브 경로도 닿는다', () => {
+    const ctx = fakeContext();
+    const m = createMixer(ctx);
+    const reach = (from: FakeNode, to: unknown): boolean => {
+      const seen = new Set<FakeNode>();
+      const walk = (n: FakeNode): boolean => {
+        if (n === to) return true;
+        if (seen.has(n)) return false;
+        seen.add(n);
+        return (n.connected as FakeNode[]).some(walk);
+      };
+      return walk(from);
+    };
+    const convolver = ctx.ofKind('convolver')[0];
+    for (const p of PARTS) {
+      const input = m.input(p) as unknown as FakeNode;
+      expect(reach(input, ctx.destination), p).toBe(true);
+      const lp = (input.connected as FakeNode[]).find((n) => n.kind === 'biquad');
+      expect(lp, `${p} 로우패스`).toBeDefined();
+      expect(reach(lp!, ctx.destination)).toBe(true);
+      expect(reach(lp!, convolver)).toBe(true); // 센드 → 리버브
+    }
+    expect(reach(convolver, ctx.destination)).toBe(true);
   });
 });

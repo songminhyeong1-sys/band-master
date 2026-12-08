@@ -20,6 +20,12 @@ export interface SchedulerDeps {
   onBarStart?(bar: number, ctxTime: number): void;
   /** 미리 예약할 길이(ms). 없으면 LOOKAHEAD_MS. 컨트롤러가 document.hidden이면 HIDDEN_LOOKAHEAD_MS를 준다 */
   lookaheadMs?(): number;
+  /** 오디오 컨텍스트의 currentTime(초). 있으면 출력 지연만큼 더 앞서 예약하고, currentTime보다 이른 음은 버린다 */
+  ctxNow?(): number;
+  /** 오디오가 돌고 있는지(suspended면 false). false인 동안은 예약하지 않고 재개 뒤 밀린 마디 없이 새로 시작한다 */
+  running?(): boolean;
+  /** 격자(origin·bpm·meter)가 바뀌면 불림(첫 관찰 때는 안 불림) */
+  onGridChange?(): void;
 }
 export const LOOKAHEAD_MS = 250;
 export const HIDDEN_LOOKAHEAD_MS = 1500;
@@ -50,16 +56,28 @@ export class JamScheduler {
     const d = this.deps;
     const g = d.grid();
     const p = this.lastGrid;
-    if (p && (p.originMs !== g.originMs || p.bpm !== g.bpm || p.meter !== g.meter)) this.lastBar = null;
+    const changed = p !== null && (p.originMs !== g.originMs || p.bpm !== g.bpm || p.meter !== g.meter);
+    if (changed) this.lastBar = null;
     this.lastGrid = { ...g };
+    if (changed) d.onGridChange?.();
+
+    // 오디오가 멈춘 동안은 예약하지 않는다(재개 뒤 밀린 마디가 한꺼번에 쌓이는 것 방지)
+    if (d.running && !d.running()) {
+      this.lastBar = null;
+      return;
+    }
 
     const now = d.perfNow();
     const anchor = d.anchor();
-    const bars = barsDue(now, g, this.lastBar, d.lookaheadMs?.() ?? LOOKAHEAD_MS);
+    const audioNow = ctxTimeFor(now, anchor);
+    const ctxNow = d.ctxNow?.();
+    // 출력 지연(컨텍스트 시각이 스피커 시각보다 앞선 만큼)을 미리 예약 길이에 더한다
+    const latencyMs = ctxNow === undefined ? 0 : Math.max(0, ctxNow - audioNow) * 1000;
+    const bars = barsDue(now, g, this.lastBar, (d.lookaheadMs?.() ?? LOOKAHEAD_MS) + latencyMs);
     if (bars.length === 0) return;
 
     const beatMs = 60000 / g.bpm;
-    const audioNow = ctxTimeFor(now, anchor);
+    const dropBefore = ctxNow ?? audioNow;
     const out: ScheduledNote[] = [];
     for (const bar of bars) {
       const start = barStartMs(g.originMs, g.bpm, g.meter, bar);
@@ -67,7 +85,7 @@ export class JamScheduler {
       for (const n of d.render(bar)) {
         const ctxTime = ctxTimeFor(start + n.beat * beatMs, anchor) + n.offsetSec;
         // 이미 지난 시각의 음은 버린다
-        if (ctxTime < audioNow) continue;
+        if (ctxTime < dropBefore) continue;
         out.push({ part: n.part, ctxTime, durSec: (n.dur * beatMs) / 1000, midi: n.midi, vel: n.vel, drum: n.drum });
       }
     }

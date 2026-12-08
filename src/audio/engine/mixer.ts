@@ -10,6 +10,7 @@ export const REVERB_SEND = 0.18;
 export const REVERB_SEC = 1.8;
 const VOLUME_RAMP_SEC = 0.05;
 const DEFAULT_VOLUME = 0.6;
+const GENRE_TC_SEC = 0.03;
 
 export interface Mixer {
   /** 파트 입력(백엔드가 여기에 잇는다) */
@@ -17,7 +18,8 @@ export interface Mixer {
   /** 0~1 */
   setVolume(v: number): void;
   setMuted(m: boolean): void;
-  setGenreGain(g: number): void;
+  /** 장르 게인을 0.03초 시정수로 부드럽게 바꾼다. atTime은 오디오 시각(없으면 지금) */
+  setGenreGain(g: number, atTime?: number): void;
 }
 
 const PARTS = Object.keys(PART_GAIN) as Part[];
@@ -101,8 +103,8 @@ export function createMixer(ctx: AudioContext): Mixer {
       muted = m;
       apply();
     },
-    setGenreGain(g) {
-      genre.gain.value = g;
+    setGenreGain(g, atTime) {
+      genre.gain.setTargetAtTime(g, atTime ?? ctx.currentTime, GENRE_TC_SEC);
     },
   };
 }
