@@ -46,13 +46,36 @@ describe('GmQueue — 워크릿의 예약 큐', () => {
     ]);
   });
 
-  it('같은 음이 겹치면 앞 음의 늦은 끄기가 새 음을 끊지 않는다', () => {
+  it('같은 음이 겹쳐도 끄기를 모두 실행한다(spessasynth noteOff는 가장 오래된 음 하나만 끔 → 버리면 음이 남음)', () => {
     const q = new GmQueue(1);
     const applied: string[] = [];
-    // 앞 음 1~3초, 같은 음이 2초에 다시(청크 경계 등)
+    // 앞 음 1~3초, 같은 음이 2초에 다시(흔들기·청크 경계 등)
     q.add([on(1, 1), off(3, 1), on(2, 2), off(4, 2)]);
     for (const e of q.take(0, 10)) if (q.shouldApply(e)) applied.push(`${e.type}${e.id}@${e.time}`);
-    expect(applied).toEqual(['on1@1', 'on2@2', 'off2@4']);
+    expect(applied).toEqual(['on1@1', 'on2@2', 'off1@3', 'off2@4']);
+  });
+
+  it('spessasynth처럼 끄기가 같은 음의 가장 오래된 켜진 음을 끄는 신스에서, 겹치는 음이 하나도 남지 않는다', () => {
+    const q = new GmQueue(1);
+    // 같은 음(60)이 앞 음이 끝나기 전에 계속 다시 켜짐 — 0.9초 길이, 0.5초 간격 20번
+    const events: GmEvent[] = [];
+    for (let i = 0; i < 20; i++) events.push(on(i * 0.5, i + 1), off(i * 0.5 + 0.9, i + 1));
+    q.add(events);
+    const ringing: number[] = []; // 켜진 순서(FIFO)
+    for (const e of q.take(0, 100)) {
+      if (!q.shouldApply(e)) continue;
+      if (e.type === 'on') ringing.push(e.id);
+      else if (e.type === 'off') ringing.shift();
+    }
+    expect(ringing).toEqual([]);
+  });
+
+  it('정지(cancel)로 켜기가 지워진 음의 끄기는 실행하지 않는다', () => {
+    const q = new GmQueue(1);
+    q.add([on(1, 1), off(3, 1), on(4, 2), off(5, 2)]);
+    for (const e of q.take(0, 2)) q.shouldApply(e); // 1초의 켜기만 울렸다
+    const now = q.cancel(1);
+    expect(now.filter((e) => q.shouldApply(e)).map((e) => e.id)).toEqual([1]);
   });
 });
 

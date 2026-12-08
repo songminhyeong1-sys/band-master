@@ -78,7 +78,7 @@ export function leadBar(ctx: LeadContext): NoteEvent[] {
     if (strong || (isLast && isLastBar)) idx = snapIndex(n.beat, scale[idx]);
     prevIdx = idx;
     const dur = isLast && isLastBar ? meter - n.beat : n.dur;
-    out.push({ part: 'lead', beat: n.beat, dur, midi: scale[idx], vel: 0.6 + rand() * 0.12, drum: false });
+    out.push({ part: 'lead', beat: n.beat, dur, midi: scale[idx], vel: 0.68 + rand() * 0.12, drum: false });
   });
   return out;
 }

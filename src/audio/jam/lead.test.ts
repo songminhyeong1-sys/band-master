@@ -19,8 +19,8 @@ describe('leadBar', () => {
       expect(scale).toContain(e.midi);
       expect(e.beat).toBeGreaterThanOrEqual(0);
       expect(e.beat + e.dur).toBeLessThanOrEqual(4 + 1e-9);
-      expect(e.vel).toBeGreaterThanOrEqual(0.6);
-      expect(e.vel).toBeLessThanOrEqual(0.72);
+      expect(e.vel).toBeGreaterThanOrEqual(0.68);
+      expect(e.vel).toBeLessThanOrEqual(0.8);
     }
   });
   it('정박 음과 프레이즈 끝 음은 코드 구성음', () => {

@@ -3,7 +3,7 @@
  */
 import type { NoteEvent, Part } from './types';
 
-export const VEL_CAP: Record<Part, number> = { drums: 0.85, bass: 0.8, rhythm: 0.7, keys: 0.65, lead: 0.6, tap: 0.5 };
+export const VEL_CAP: Record<Part, number> = { drums: 0.85, bass: 0.8, rhythm: 0.7, keys: 0.65, lead: 0.8, tap: 0.5 };
 /** 심벌류(하이햇·오픈 하이햇·라이드·크래시)는 세기 × 0.6 */
 export const CYMBAL_SCALE = 0.6;
 export const CYMBAL_NOTES: ReadonlySet<number> = new Set([42, 46, 51, 49]);

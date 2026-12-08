@@ -21,7 +21,7 @@ export interface GmEvent {
   a: number;
   /** on: 세기, cc: 값 */
   b: number;
-  /** on/off 짝 번호(같은 음이 겹칠 때 앞 음의 늦은 끄기를 거른다). 설정은 0 */
+  /** on/off 짝 번호(켜기를 실행한 끄기만 실행한다). 설정은 0 */
   id: number;
 }
 
@@ -31,8 +31,8 @@ const ORDER: Record<GmEventType, number> = { program: 0, cc: 0, off: 1, on: 2 };
 export class GmQueue {
   private parts: GmEvent[][];
   private heads: number[];
-  /** (파트, 채널, 음) → 마지막으로 켠 id */
-  private latest = new Map<number, number>();
+  /** 켜기를 실행했고 아직 끄기를 실행하지 않은 id */
+  private started = new Set<number>();
 
   constructor(partCount: number) {
     this.parts = Array.from({ length: partCount }, () => []);
@@ -94,17 +94,18 @@ export class GmQueue {
     return offs;
   }
 
-  /** 실행해도 되는가: 끄기는 그 음의 마지막 켜기와 짝일 때만(같은 음이 다시 켜졌으면 앞 음의 끄기는 버림) */
+  /**
+   * 실행해도 되는가: 끄기는 짝인 켜기를 실행했을 때만(정지로 켜기가 지워진 끄기는 버림).
+   * 같은 음이 겹쳐도 끄기를 모두 실행한다 — spessasynth_core의 noteOff는 그 음에서 가장 오래된 켜진 음 하나만 끄므로(FIFO)
+   * 끄기를 하나라도 버리면 음 하나가 영원히 남는다(오르간처럼 계속 울리는 음색에서 소리가 쌓임, 결정 58)
+   */
   shouldApply(e: GmEvent): boolean {
-    if (e.type !== 'on' && e.type !== 'off') return true;
-    const key = (e.part * 16 + e.channel) * 128 + e.a;
     if (e.type === 'on') {
-      this.latest.set(key, e.id);
+      this.started.add(e.id);
       return true;
     }
-    if (this.latest.get(key) !== e.id) return false;
-    this.latest.delete(key);
-    return true;
+    if (e.type !== 'off') return true;
+    return this.started.delete(e.id);
   }
 }
 
