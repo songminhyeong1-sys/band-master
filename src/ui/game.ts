@@ -58,10 +58,14 @@ export type Action =
   | { type: 'devAddNotes'; amount: number }
   | { type: 'devSpeed'; speed: number };
 
+/** 소리 등 화면 밖에서 듣는 알림. 상태가 실제로 바뀐 경우에만 보낸다 */
+export type GameEvent = { type: 'tap'; result: TapResult } | { type: 'purchase' } | { type: 'songComplete' };
+
 export class Game {
   private readonly deps: GameDeps;
   private snap: Snapshot;
   private readonly listeners = new Set<() => void>();
+  private readonly eventListeners = new Set<(e: GameEvent) => void>();
   private lastPerf: number;
   private lastSaveWall: number;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -100,6 +104,18 @@ export class Game {
     };
   };
 
+  /** 게임 알림을 듣는다(탭·구매·곡 완성). 해제 함수를 돌려준다 */
+  onEvent(fn: (e: GameEvent) => void): () => void {
+    this.eventListeners.add(fn);
+    return () => {
+      this.eventListeners.delete(fn);
+    };
+  }
+
+  private emit(e: GameEvent): void {
+    for (const fn of this.eventListeners) fn(e);
+  }
+
   perfNow(): number {
     return this.deps.perfNow();
   }
@@ -126,15 +142,24 @@ export class Game {
     switch (a.type) {
       case 'tap': {
         const r = tap(s, this.tapTime(a.atMs), this.snap.beatOriginMs);
-        if (r.result.counted) this.set({ state: r.state, lastTap: r.result, tapSeq: this.snap.tapSeq + 1 });
+        if (r.result.counted) {
+          this.set({ state: r.state, lastTap: r.result, tapSeq: this.snap.tapSeq + 1 });
+          this.emit({ type: 'tap', result: r.result });
+        }
         return;
       }
-      case 'buyInstrument':
-        this.set({ state: buyInstrument(s, a.id) });
+      case 'buyInstrument': {
+        const next = buyInstrument(s, a.id);
+        this.set({ state: next });
+        if (next !== s) this.emit({ type: 'purchase' });
         return;
-      case 'buyUpgrade':
-        this.set({ state: buyUpgrade(s, a.id) });
+      }
+      case 'buyUpgrade': {
+        const next = buyUpgrade(s, a.id);
+        this.set({ state: next });
+        if (next !== s) this.emit({ type: 'purchase' });
         return;
+      }
       case 'completeSong': {
         const next = completeSong(s);
         if (next === s) return;
@@ -142,6 +167,7 @@ export class Game {
         // 알림이 두 번 가면 첫 스냅샷이 새 BPM에 옛 기준점을 담으므로 한 번에 바꾼다
         this.set({ state: { ...next, pad: initialPad() }, lastTap: null, beatOriginMs: this.deps.perfNow() });
         this.save();
+        this.emit({ type: 'songComplete' });
         return;
       }
       case 'importCode':

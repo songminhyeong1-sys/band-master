@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GENRES } from '../content/genres';
+import { Game } from '../ui/game';
+import { memoryStorage } from '../test/memoryStorage';
+import type { Backend } from './engine/backend';
+import type { Mixer } from './engine/mixer';
+import type { ScheduledNote } from './engine/scheduler';
+import { AUDIO_KEY } from './settings';
+import { AudioController, type AudioDeps } from './controller';
+
+/** 가짜 ctx: 시각은 (가짜) performance.now에서 나온다 */
+function fakeCtx() {
+  return {
+    get currentTime() {
+      return performance.now() / 1000;
+    },
+    resume: vi.fn(() => Promise.resolve()),
+    close: vi.fn(() => Promise.resolve()),
+    getOutputTimestamp: () => ({ contextTime: performance.now() / 1000, performanceTime: performance.now() }),
+  };
+}
+
+function fakeMixer() {
+  return {
+    input: vi.fn(),
+    setVolume: vi.fn(),
+    setMuted: vi.fn(),
+    setGenreGain: vi.fn(),
+  } satisfies Mixer;
+}
+
+function fakeBackend(kind: 'synth' | 'gm') {
+  const notes: ScheduledNote[] = [];
+  const setGenre = vi.fn();
+  const stopAll = vi.fn();
+  const backend: Backend = { kind, setGenre, stopAll, play: (n) => void notes.push(...n) };
+  return { backend, notes, setGenre, stopAll };
+}
+
+function setup() {
+  const ctx = fakeCtx();
+  const mixer = fakeMixer();
+  const synth = fakeBackend('synth');
+  const gm = fakeBackend('gm');
+  let resolveGm!: () => void;
+  const ready = new Promise<void>((r) => (resolveGm = r));
+  const storage = memoryStorage();
+  const createContext = vi.fn(() => ctx as unknown as AudioContext);
+  const deps: AudioDeps = {
+    createContext,
+    storage,
+    perfNow: () => performance.now(),
+    createMixer: () => mixer,
+    createSynth: () => synth.backend,
+    createGm: () => ({ backend: gm.backend, ready }),
+  };
+  const game = new Game({ perfNow: () => performance.now(), wallNow: () => 1_700_000_000_000, storage: memoryStorage() });
+  const audio = new AudioController(game, deps);
+  return { ctx, mixer, synth, gm, resolveGm, storage, createContext, game, audio };
+}
+
+const beatMs = (game: Game) => 60000 / game.getSnapshot().state.song.bpm;
+
+describe('AudioController', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    vi.advanceTimersByTime(1000);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('unlock 전에는 아무것도 안 만들고, unlock하면 ctx 1개·신스로 시작한다', () => {
+    const { audio, createContext, ctx } = setup();
+    expect(createContext).not.toHaveBeenCalled();
+    expect(audio.started).toBe(false);
+    expect(audio.backendKind).toBe('none');
+    audio.unlock();
+    audio.unlock();
+    expect(createContext).toHaveBeenCalledTimes(1);
+    expect(audio.started).toBe(true);
+    expect(audio.backendKind).toBe('synth');
+    expect(ctx.resume).toHaveBeenCalled();
+  });
+
+  it('드럼이 있으면 스케줄러 tick에서 신스가 드럼 음을 받는다', () => {
+    const { audio, game, synth } = setup();
+    game.dispatch({ type: 'devAddNotes', amount: 100 });
+    game.dispatch({ type: 'buyInstrument', id: 'drums' });
+    audio.unlock();
+    vi.advanceTimersByTime(3000);
+    expect(synth.notes.some((n) => n.part === 'drums')).toBe(true);
+    expect(synth.setGenre).toHaveBeenCalledWith(GENRES.rock, expect.any(Number));
+  });
+
+  it('GM이 준비되면 다음 마디부터 GM이 음을 받고 신스는 stopAll하지 않는다', async () => {
+    const { audio, game, synth, gm, resolveGm, mixer } = setup();
+    game.dispatch({ type: 'devAddNotes', amount: 100 });
+    game.dispatch({ type: 'buyInstrument', id: 'drums' });
+    audio.unlock();
+    vi.advanceTimersByTime(3000);
+    const synthCount = synth.notes.length;
+    expect(gm.notes).toHaveLength(0);
+    resolveGm();
+    await Promise.resolve();
+    await Promise.resolve();
+    vi.advanceTimersByTime(4000);
+    expect(audio.backendKind).toBe('gm');
+    expect(gm.notes.some((n) => n.part === 'drums')).toBe(true);
+    expect(gm.setGenre).toHaveBeenCalledWith(GENRES.rock, expect.any(Number));
+    expect(synth.stopAll).not.toHaveBeenCalled();
+    expect(synth.notes.length).toBeGreaterThanOrEqual(synthCount);
+    expect(mixer.setGenreGain).toHaveBeenCalledWith(GENRES.rock.gain);
+  });
+
+  it('탭 이벤트는 탭 파트 음을 낸다(정박 2개, 박자 밖 1개)', () => {
+    const { audio, game, synth, ctx } = setup();
+    audio.unlock();
+    game.dispatch({ type: 'tap', atMs: game.getSnapshot().beatOriginMs }); // 정박
+    const onBeat = synth.notes.filter((n) => n.part === 'tap');
+    expect(onBeat).toHaveLength(2);
+    expect(onBeat[0]).toMatchObject({ midi: 37, drum: true, vel: 0.45, durSec: 0.1 });
+    expect(onBeat[0].ctxTime).toBeCloseTo(ctx.currentTime + 0.005, 6);
+    expect(onBeat[1]).toMatchObject({ drum: false, vel: 0.35, durSec: 0.4 });
+    synth.notes.length = 0;
+    vi.advanceTimersByTime(beatMs(game) * 1.5); // 박 사이
+    game.dispatch({ type: 'tap' });
+    const off = synth.notes.filter((n) => n.part === 'tap');
+    expect(off).toHaveLength(1);
+    expect(off[0]).toMatchObject({ midi: 37, vel: 0.3 });
+  });
+
+  it('구매하면 다음 박에 5도음 하나를 낸다', () => {
+    const { audio, game, synth } = setup();
+    audio.unlock();
+    synth.notes.length = 0;
+    game.dispatch({ type: 'devAddNotes', amount: 100 });
+    game.dispatch({ type: 'buyInstrument', id: 'drums' });
+    const tapNotes = synth.notes.filter((n) => n.part === 'tap');
+    expect(tapNotes).toHaveLength(1);
+    expect(tapNotes[0]).toMatchObject({ vel: 0.3, durSec: 0.5, drum: false });
+  });
+
+  it('setMuted(true)는 믹서에 반영하고 설정을 저장하며, 스케줄러는 계속 돈다', () => {
+    const { audio, mixer, storage, game, synth } = setup();
+    game.dispatch({ type: 'devAddNotes', amount: 100 });
+    game.dispatch({ type: 'buyInstrument', id: 'drums' });
+    audio.unlock();
+    audio.setMuted(true);
+    expect(mixer.setMuted).toHaveBeenLastCalledWith(true);
+    expect(JSON.parse(storage.getItem(AUDIO_KEY)!).muted).toBe(true);
+    expect(audio.settings.muted).toBe(true);
+    vi.advanceTimersByTime(3000);
+    expect(synth.notes.length).toBeGreaterThan(0);
+    audio.setVolume(0.3);
+    expect(mixer.setVolume).toHaveBeenLastCalledWith(0.3);
+    expect(JSON.parse(storage.getItem(AUDIO_KEY)!).volume).toBe(0.3);
+  });
+
+  it('setDevGenre(blues)는 다음 마디에 블루스로 setGenre한다', () => {
+    const { audio, synth, mixer } = setup();
+    audio.unlock();
+    vi.advanceTimersByTime(3000);
+    audio.setDevGenre('blues');
+    vi.advanceTimersByTime(3000);
+    expect(synth.setGenre).toHaveBeenLastCalledWith(GENRES.blues, expect.any(Number));
+    expect(mixer.setGenreGain).toHaveBeenLastCalledWith(GENRES.blues.gain);
+  });
+
+  it('곡 완성은 현재 백엔드를 stopAll하고, 구독자에게 상태 변화를 알리며, dispose는 ctx를 닫는다', () => {
+    const { audio, game, synth, ctx } = setup();
+    const fn = vi.fn();
+    audio.subscribe(fn);
+    audio.unlock();
+    expect(fn).toHaveBeenCalled();
+    expect(audio.getSnapshot()).toMatchObject({ started: true, backendKind: 'synth' });
+    game.dispatch({ type: 'devAddNotes', amount: 1e30 });
+    game.dispatch({ type: 'completeSong' });
+    expect(synth.stopAll).toHaveBeenCalledTimes(1);
+    audio.dispose();
+    expect(ctx.close).toHaveBeenCalled();
+    synth.notes.length = 0;
+    vi.advanceTimersByTime(5000);
+    expect(synth.notes).toHaveLength(0);
+  });
+});

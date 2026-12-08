@@ -355,4 +355,43 @@ describe('Game', () => {
     expect(game.getSnapshot().saveIssue).toBeNull();
     expect(storage.getItem(SAVE_KEY)).not.toBeNull();
   });
+
+  it('onEvent: 센 탭만 알리고, 무시된 탭·해제 뒤에는 알리지 않는다', () => {
+    const { game } = setup();
+    const fn = vi.fn();
+    const off = game.onEvent(fn);
+    game.dispatch({ type: 'tap' });
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(fn.mock.calls[0][0]).toMatchObject({ type: 'tap', result: { counted: true, onBeat: true } });
+    game.dispatch({ type: 'tap' }); // 같은 박: 세지 않음
+    expect(fn).toHaveBeenCalledTimes(1);
+    off();
+    game.dispatch({ type: 'devAddNotes', amount: 1e30 });
+    game.dispatch({ type: 'buyInstrument', id: 'drums' });
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('onEvent: 상태가 바뀐 구매만 purchase를 알린다', () => {
+    const { game } = setup();
+    const fn = vi.fn();
+    game.onEvent(fn);
+    game.dispatch({ type: 'buyInstrument', id: 'drums' }); // 음표 없음: 안 바뀜
+    expect(fn).not.toHaveBeenCalled();
+    game.dispatch({ type: 'devAddNotes', amount: 100 });
+    game.dispatch({ type: 'buyInstrument', id: 'drums' });
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(fn).toHaveBeenCalledWith({ type: 'purchase' });
+  });
+
+  it('onEvent: 곡이 실제로 바뀐 경우만 songComplete를 알린다', () => {
+    const { game } = setup();
+    const fn = vi.fn();
+    game.onEvent(fn);
+    game.dispatch({ type: 'completeSong' }); // 목표 미달: 안 바뀜
+    expect(fn).not.toHaveBeenCalled();
+    game.dispatch({ type: 'devAddNotes', amount: 1e30 });
+    game.dispatch({ type: 'completeSong' });
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(fn).toHaveBeenCalledWith({ type: 'songComplete' });
+  });
 });

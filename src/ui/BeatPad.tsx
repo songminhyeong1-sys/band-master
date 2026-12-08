@@ -6,6 +6,7 @@ import { memo, useEffect, useState, type KeyboardEvent, type MouseEvent, type Po
 import { beatInBar } from '../core/beat';
 import { formatNum } from '../core/num';
 import { OFF_BEAT_MULT } from '../core/tap';
+import { useAudio } from './AudioContext';
 import { useGame, useGameInstance } from './GameContext';
 
 /** 박 점 4개. 50ms 루프와 무관하게 화면 프레임(rAF)마다 박을 계산하고, 박 번호가 바뀔 때만 다시 그린다 */
@@ -37,18 +38,23 @@ const BeatDots = memo(function BeatDots() {
 
 export function BeatPad() {
   const { game, snap } = useGame();
+  const audio = useAudio();
   const s = snap.state;
   const t = snap.lastTap;
 
   // 마우스는 왼쪽 버튼만(오른쪽·가운데 버튼 무시)
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    audio?.unlock(); // 사용자 동작 안이어야 소리가 시작된다
     game.dispatch({ type: 'tap', atMs: e.timeStamp });
   };
 
   // pointerdown·키 입력을 거치지 않은 클릭(보조 기기 등)만 친다. 마우스·터치 클릭은 detail > 0
   const onClick = (e: MouseEvent<HTMLButtonElement>) => {
-    if (e.detail === 0) game.dispatch({ type: 'tap', atMs: e.timeStamp });
+    if (e.detail === 0) {
+      audio?.unlock();
+      game.dispatch({ type: 'tap', atMs: e.timeStamp });
+    }
   };
 
   // Space는 keyup에서 click이 따로 나는 브라우저가 있어 막는다
@@ -59,6 +65,7 @@ export function BeatPad() {
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
       e.preventDefault();
+      audio?.unlock();
       game.dispatch({ type: 'tap', atMs: e.timeStamp });
     }
   };

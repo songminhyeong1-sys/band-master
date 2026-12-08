@@ -2,10 +2,12 @@
 import { useState } from 'react';
 import { formatNum } from '../core/num';
 import { formatDuration } from './format';
+import { useAudioState } from './AudioContext';
 import { useGame } from './GameContext';
 
 export function SettingsPanel() {
   const { game, snap } = useGame();
+  const a = useAudioState();
   const [code, setCode] = useState('');
   const [paste, setPaste] = useState('');
   const s = snap.state;
@@ -41,6 +43,33 @@ export function SettingsPanel() {
         </p>
       )}
 
+      {a && (
+        <>
+          <h2>소리</h2>
+          <label>
+            <input type="checkbox" checked={a.state.settings.muted} onChange={(e) => a.audio.setMuted(e.target.checked)} /> 음소거
+          </label>
+          <label>
+            볼륨{' '}
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(a.state.settings.volume * 100)}
+              onChange={(e) => a.audio.setVolume(Number(e.target.value) / 100)}
+            />
+          </label>
+          <p className="hint">
+            지금 소리:{' '}
+            {a.state.backendKind === 'gm'
+              ? '실제 악기'
+              : a.state.backendKind === 'synth'
+                ? '가벼운 신스(실제 악기 불러오는 중)'
+                : '아직 시작 안 함'}
+          </p>
+        </>
+      )}
+
       <h2>통계</h2>
       <dl className="stats">
         <dt>지금까지 번 음표</dt>
@@ -50,6 +79,10 @@ export function SettingsPanel() {
         <dt>게임 시간</dt>
         <dd>{formatDuration(s.playTimeSec)}</dd>
       </dl>
+
+      <h2>출처</h2>
+      <p className="hint">악기 소리: GeneralUser GS (S. Christian Collins)</p>
+      <p className="hint">SF2 재생: spessasynth_core (Apache-2.0)</p>
     </section>
   );
 }

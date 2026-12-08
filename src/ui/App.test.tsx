@@ -8,6 +8,7 @@ import { BACKUP_KEY, SAVE_KEY, saveGame } from '../save/storage';
 import { initialState } from '../core/state';
 import { memoryStorage } from '../test/memoryStorage';
 import { App } from './App';
+import { AudioProvider } from './AudioContext';
 import { Game } from './game';
 import { GameProvider } from './GameContext';
 
@@ -122,5 +123,50 @@ describe('App', () => {
     expect(screen.queryByText(/진행을 저장하지 못했습니다/)).toBeNull();
     act(() => game['set']({ saveIssue: 'newer' }));
     expect(screen.getByText(/더 새 버전 게임의 세이브가 있습니다/)).toBeInTheDocument();
+  });
+});
+
+describe('App 소리 화면', () => {
+  function fakeAudio(muted = false) {
+    const snap = { started: false, backendKind: 'none' as const, settings: { volume: 0.6, muted } };
+    return {
+      unlock: vi.fn(),
+      setVolume: vi.fn(),
+      setMuted: vi.fn(),
+      setDevGenre: vi.fn(),
+      subscribe: () => () => {},
+      getSnapshot: () => snap,
+    };
+  }
+  function setupAudio(audio: ReturnType<typeof fakeAudio>) {
+    const game = new Game({ perfNow: () => 1000, wallNow: () => 1_700_000_000_000, storage: memoryStorage() });
+    render(
+      <GameProvider game={game}>
+        <AudioProvider value={audio}>
+          <App />
+        </AudioProvider>
+      </GameProvider>,
+    );
+    return userEvent.setup();
+  }
+
+  it('패드를 누르면 unlock을 부른다', async () => {
+    const audio = fakeAudio();
+    const user = setupAudio(audio);
+    await user.click(screen.getByRole('button', { name: '박자 패드' }));
+    expect(audio.unlock).toHaveBeenCalled();
+  });
+
+  it('설정의 음소거를 체크하면 setMuted(true)', async () => {
+    const audio = fakeAudio();
+    const user = setupAudio(audio);
+    await user.click(screen.getByRole('tab', { name: '설정' }));
+    await user.click(screen.getByLabelText('음소거'));
+    expect(audio.setMuted).toHaveBeenCalledWith(true);
+  });
+
+  it('audio가 없으면 소리 버튼이 없다', () => {
+    setup();
+    expect(screen.queryByRole('button', { name: /소리/ })).toBeNull();
   });
 });
