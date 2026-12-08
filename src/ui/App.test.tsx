@@ -102,4 +102,25 @@ describe('App', () => {
     fireEvent.click(pad, { detail: 0 });
     expect(screen.getByLabelText('음표')).toHaveTextContent('2');
   });
+
+  it.each([
+    ['Space', ' '],
+    ['Enter', '{Enter}'],
+  ])('키보드 %s 한 번은 정확히 1회만 센다', async (_name, keys) => {
+    const { game, user } = setup();
+    const spy = vi.spyOn(game, 'dispatch');
+    screen.getByRole('button', { name: '박자 패드' }).focus();
+    await user.keyboard(keys);
+    expect(spy.mock.calls.filter(([a]) => a.type === 'tap')).toHaveLength(1);
+  });
+
+  it('세이브 경고를 닫는 것은 종류별: failed를 닫은 뒤 newer가 되면 다시 보인다', () => {
+    const { game } = setup();
+    act(() => game['set']({ saveIssue: 'failed' }));
+    expect(screen.getByText(/진행을 저장하지 못했습니다/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    expect(screen.queryByText(/진행을 저장하지 못했습니다/)).toBeNull();
+    act(() => game['set']({ saveIssue: 'newer' }));
+    expect(screen.getByText(/더 새 버전 게임의 세이브가 있습니다/)).toBeInTheDocument();
+  });
 });

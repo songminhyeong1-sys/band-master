@@ -2,12 +2,20 @@
 import { useState } from 'react';
 import { formatNum } from '../core/num';
 import { formatDuration } from './format';
+import type { Snapshot } from './game';
 import { useGame } from './GameContext';
+
+const SAVE_ISSUE_TEXT = {
+  newer: '더 새 버전 게임의 세이브가 있습니다. 진행을 지키기 위해 저장을 멈췄습니다. 페이지를 새로 고침해 주세요.',
+  unavailable: '브라우저 저장소를 쓸 수 없어 진행이 저장되지 않습니다.',
+  failed: '진행을 저장하지 못했습니다. 브라우저 저장 공간이 꽉 찼을 수 있습니다.',
+} as const;
 
 export function Notices() {
   const { game, snap } = useGame();
   const [backupSeen, setBackupSeen] = useState(false);
-  const [blockSeen, setBlockSeen] = useState(false);
+  // 닫은 종류만 숨긴다(다른 종류의 경고가 새로 생기면 다시 보인다)
+  const [dismissed, setDismissed] = useState<Snapshot['saveIssue']>(null);
   const o = snap.offline;
   return (
     <>
@@ -27,26 +35,10 @@ export function Notices() {
           </button>
         </div>
       )}
-      {snap.saveIssue === 'newer' && !blockSeen && (
+      {snap.saveIssue && snap.saveIssue !== dismissed && (
         <div className="notice warn" role="status">
-          더 새 버전 게임의 세이브가 있습니다. 진행을 지키기 위해 저장을 멈췄습니다. 페이지를 새로 고침해 주세요.
-          <button type="button" onClick={() => setBlockSeen(true)}>
-            닫기
-          </button>
-        </div>
-      )}
-      {snap.saveIssue === 'unavailable' && !blockSeen && (
-        <div className="notice warn" role="status">
-          브라우저 저장소를 쓸 수 없어 진행이 저장되지 않습니다.
-          <button type="button" onClick={() => setBlockSeen(true)}>
-            닫기
-          </button>
-        </div>
-      )}
-      {snap.saveIssue === 'failed' && !blockSeen && (
-        <div className="notice warn" role="status">
-          진행을 저장하지 못했습니다. 브라우저 저장 공간이 꽉 찼을 수 있습니다.
-          <button type="button" onClick={() => setBlockSeen(true)}>
+          {SAVE_ISSUE_TEXT[snap.saveIssue]}
+          <button type="button" onClick={() => setDismissed(snap.saveIssue)}>
             닫기
           </button>
         </div>

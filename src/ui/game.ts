@@ -17,6 +17,8 @@ import { loadGame, saveGame, type LoadSource } from '../save/storage';
 
 export const LOOP_MS = 50;
 export const AUTOSAVE_MS = 30_000;
+/** 한 번의 루프 사이가 이보다 길면(배경 탭) 오프라인 규칙으로 진행한다 */
+export const BACKGROUND_GAP_SEC = 60;
 
 export interface GameDeps {
   perfNow: () => number;
@@ -143,8 +145,11 @@ export class Game {
       case 'importCode':
         try {
           const r = importCode(a.code);
+          const prevIssue = this.snap.saveIssue;
           this.set({ state: { ...r.state, pad: initialPad() }, importError: null, offline: null, saveIssue: null });
           this.save();
+          // 저장소가 아예 막혀 있으면 저장 실패가 아니라 계속 '사용 불가'로 안내한다
+          if (prevIssue === 'unavailable' && this.snap.saveIssue === 'failed') this.set({ saveIssue: 'unavailable' });
         } catch (e) {
           this.set({ importError: e instanceof SaveError ? e.message : '세이브 코드를 읽지 못했습니다' });
         }
@@ -164,10 +169,16 @@ export class Game {
   /** 루프 한 번: 흐른 시간만큼 진행, 30초가 지났으면 저장 */
   step(): void {
     const now = this.deps.perfNow();
-    const dt = ((now - this.lastPerf) / 1000) * this.snap.speed;
+    const realSec = (now - this.lastPerf) / 1000;
     this.lastPerf = now;
-    const next = tick(this.snap.state, dt);
-    if (next !== this.snap.state) this.set({ state: next });
+    if (realSec > BACKGROUND_GAP_SEC) {
+      // 배경 탭 등으로 오래 멈췄다: 탭을 닫았다 연 것과 같은 규칙(최대 1시간, 나눠서 tick)
+      const r = applyOffline(this.snap.state, realSec);
+      this.set({ state: r.state, offline: { seconds: r.appliedSec, gained: r.gained } });
+    } else {
+      const next = tick(this.snap.state, realSec * this.snap.speed);
+      if (next !== this.snap.state) this.set({ state: next });
+    }
     // 벽시계가 뒤로 갔을 때도(elapsed < 0) 저장해 기준 시각을 다시 잡는다
     const elapsed = this.deps.wallNow() - this.lastSaveWall;
     if (elapsed >= AUTOSAVE_MS || elapsed < 0) this.save();

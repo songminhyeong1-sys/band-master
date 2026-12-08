@@ -8,6 +8,13 @@ export function GameProvider({ game, children }: { game: Game; children: ReactNo
   return <GameCtx.Provider value={game}>{children}</GameCtx.Provider>;
 }
 
+/** Game 인스턴스만 읽는다(스냅숏이 바뀌어도 다시 그리지 않는다) */
+export function useGameInstance(): Game {
+  const game = useContext(GameCtx);
+  if (!game) throw new Error('useGameInstance는 GameProvider 안에서만 쓴다');
+  return game;
+}
+
 export function useGame(): { game: Game; snap: Snapshot } {
   const game = useContext(GameCtx);
   if (!game) throw new Error('useGame은 GameProvider 안에서만 쓴다');

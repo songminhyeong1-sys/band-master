@@ -182,6 +182,43 @@ describe('Game', () => {
     expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(SAVE_VERSION);
   });
 
+  it('저장소를 아예 못 쓰는 중 세이브 코드를 불러와도 saveIssue는 unavailable로 남는다', () => {
+    const storage = memoryStorage();
+    storage.getItem = () => {
+      throw new Error('SecurityError');
+    };
+    storage.setItem = () => {
+      throw new Error('SecurityError');
+    };
+    const { game } = setup(storage);
+    expect(game.getSnapshot().saveIssue).toBe('unavailable');
+    game.dispatch({ type: 'importCode', code: exportCode({ ...initialState(), notes: D(5) }, 1) });
+    expect(game.getSnapshot().state.notes.toNumber()).toBe(5);
+    expect(game.getSnapshot().saveIssue).toBe('unavailable');
+  });
+
+  it('배경 탭 등으로 60초 넘게 멈췄다 돌아오면 오프라인 규칙(최대 1시간)으로 진행하고 알린다', () => {
+    const { game, clock } = setup();
+    game.dispatch({ type: 'devAddNotes', amount: 15 });
+    game.dispatch({ type: 'buyInstrument', id: 'drums' }); // 초당 0.5
+    const before = game.getSnapshot().state.notes.toNumber();
+    clock.perf += 2 * 3600 * 1000;
+    game.step();
+    const snap = game.getSnapshot();
+    expect(snap.state.notes.toNumber() - before).toBeCloseTo(0.5 * 3600);
+    expect(snap.offline?.seconds).toBe(3600);
+    expect(snap.offline?.gained.toNumber()).toBeCloseTo(0.5 * 3600);
+  });
+
+  it('60초 이하의 공백은 그냥 tick하고 알림을 띄우지 않는다', () => {
+    const { game, clock } = setup();
+    game.dispatch({ type: 'devAddNotes', amount: 15 });
+    game.dispatch({ type: 'buyInstrument', id: 'drums' });
+    clock.perf += 30_000;
+    game.step();
+    expect(game.getSnapshot().offline).toBeNull();
+  });
+
   it('벽시계가 뒤로 가도 자동 저장한다', () => {
     const { game, clock, storage } = setup();
     clock.wall -= 60_000;

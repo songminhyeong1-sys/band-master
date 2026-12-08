@@ -20,6 +20,12 @@
 4. 사용자 플레이·청취 후 수정 목록 반영
 5. GitHub 공개 저장소 만들기(사용자) → remote 연결·push → Settings → Pages → Source "GitHub Actions"
 
+### 배포 순서(처음 한 번)
+
+1. `main`을 먼저 push해 기본 브랜치로 만든다
+2. GitHub Settings → Pages → Source를 "GitHub Actions"로 바꾼다
+3. Actions 탭에서 deploy 워크플로를 `Run workflow`로 다시 실행한다(첫 실행은 Pages가 꺼져 있어 실패할 수 있음)
+
 ## 3. 미룬 메모
 
 - 자동 세이브 동기화(GitHub Gist 등)는 v1 뒤 후보

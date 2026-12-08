@@ -5,21 +5,26 @@
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { beatInBar } from '../core/beat';
 import { formatNum } from '../core/num';
-import { useGame } from './GameContext';
+import { useGame, useGameInstance } from './GameContext';
 
 /** 박 점 4개. 50ms 루프와 무관하게 화면 프레임(rAF)마다 박을 계산하고, 박 번호가 바뀔 때만 다시 그린다 */
-function BeatDots({ originMs, bpm }: { originMs: number; bpm: number }) {
-  const { game } = useGame();
-  const [beat, setBeat] = useState(() => beatInBar(game.perfNow(), originMs, bpm));
+function BeatDots() {
+  const game = useGameInstance();
+  const current = () => {
+    const { beatOriginMs, state } = game.getSnapshot();
+    return beatInBar(game.perfNow(), beatOriginMs, state.song.bpm);
+  };
+  const [beat, setBeat] = useState(current);
   useEffect(() => {
     let id = 0;
     const loop = () => {
-      setBeat(beatInBar(game.perfNow(), originMs, bpm));
+      setBeat(current());
       id = requestAnimationFrame(loop);
     };
     id = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(id);
-  }, [game, originMs, bpm]);
+    // current는 game만 읽는다
+  }, [game]);
   return (
     <div className="beat-dots" aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
@@ -62,7 +67,7 @@ export function BeatPad() {
 
   return (
     <section className="pad-area">
-      <BeatDots originMs={snap.beatOriginMs} bpm={s.song.bpm} />
+      <BeatDots />
       <button
         type="button"
         className={t?.onBeat ? 'pad pad-hit' : 'pad'}

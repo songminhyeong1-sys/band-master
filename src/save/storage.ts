@@ -18,16 +18,20 @@ export interface Loaded {
   source: LoadSource;
 }
 
-function isReadable(text: string): boolean {
+export type SaveResult = 'ok' | 'failed' | 'newer';
+
+/** 이전 저장의 상태: 정상 / 더 새 버전 / 읽을 수 없음 / 없음 */
+type PrevKind = 'ok' | 'newer' | 'broken' | 'none';
+
+function classify(text: string | null): PrevKind {
+  if (text === null) return 'none';
   try {
     fromJSON(text);
-    return true;
-  } catch {
-    return false;
+    return 'ok';
+  } catch (e) {
+    return e instanceof NewerVersionError ? 'newer' : 'broken';
   }
 }
-
-export type SaveResult = 'ok' | 'failed' | 'newer';
 
 /**
  * 저장하면 'ok'. 저장소 오류(꽉 참·막힘)는 던지지 않고 'failed'.
@@ -37,25 +41,15 @@ export function saveGame(storage: Storage, s: GameState, now: number): SaveResul
   if (!isStateFinite(s)) return 'failed';
   try {
     const prev = storage.getItem(SAVE_KEY);
-    if (prev !== null) {
-      if (isNewer(prev)) return 'newer';
-      // 읽을 수 없는 저장은 덮어쓰기 전에 따로 보존한다
-      if (isReadable(prev)) storage.setItem(BACKUP_KEY, prev);
-      else storage.setItem(BROKEN_KEY, prev);
-    }
+    const kind = classify(prev);
+    if (kind === 'newer') return 'newer';
+    // 읽을 수 없는 저장은 덮어쓰기 전에 따로 보존한다
+    if (kind === 'ok') storage.setItem(BACKUP_KEY, prev!);
+    else if (kind === 'broken') storage.setItem(BROKEN_KEY, prev!);
     storage.setItem(SAVE_KEY, toJSON(s, now));
     return 'ok';
   } catch {
     return 'failed';
-  }
-}
-
-function isNewer(text: string): boolean {
-  try {
-    fromJSON(text);
-    return false;
-  } catch (e) {
-    return e instanceof NewerVersionError;
   }
 }
 
