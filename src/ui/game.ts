@@ -4,7 +4,9 @@
  * 시계는 밖에서 받는다(perfNow = 박자 판정용, wallNow = 저장 시각용) — 테스트에서 가짜 시계를 넣는다.
  */
 import type { InstrumentId } from '../content/instruments';
+import { beatMs, nearestBeat } from '../core/beat';
 import { buyInstrument, buyUpgrade } from '../core/buy';
+import { looperGain, recordTap, rollLooper } from '../core/looper';
 import { D, type Decimal } from '../core/num';
 import { completeSong } from '../core/song';
 import { addNotes, initialPad, type GameState } from '../core/state';
@@ -46,6 +48,10 @@ export interface Snapshot {
   speed: number;
   /** 저장이 막힌 이유: 더 새 버전 세이브·저장소 사용 불가는 저장을 멈추고, 실패는 다음 저장 때 다시 시도 */
   saveIssue: null | 'newer' | 'unavailable' | 'failed';
+  /** 루퍼에 반복 중인 녹음이 있는가(BeatPad 표시용, state.looper에서 파생) */
+  looperActive: boolean;
+  /** 반복 중인 녹음의 클릭 수(state.looper.loop 길이) */
+  looperBeats: number;
 }
 
 export type Action =
@@ -93,7 +99,10 @@ export class Game {
       importError: null,
       speed: 1,
       saveIssue: loaded.source === 'newer' || loaded.source === 'unavailable' ? loaded.source : null,
+      looperActive: false,
+      looperBeats: 0,
     };
+    this.snap = this.withDerived(this.snap);
   }
 
   getSnapshot = (): Snapshot => this.snap;
@@ -149,8 +158,14 @@ export class Game {
     return true;
   }
 
+  /** 상태에서 파생되는 스냅숏 칸(루퍼 표시)을 맞춘다 */
+  private withDerived(snap: Snapshot): Snapshot {
+    const loop = snap.state.looper.loop;
+    return { ...snap, looperActive: loop.length > 0, looperBeats: loop.length };
+  }
+
   private set(patch: Partial<Snapshot>): void {
-    this.snap = { ...this.snap, ...patch };
+    this.snap = this.withDerived({ ...this.snap, ...patch });
     for (const fn of this.listeners) fn();
   }
 
@@ -158,9 +173,12 @@ export class Game {
     const s = this.snap.state;
     switch (a.type) {
       case 'tap': {
-        const r = tap(s, this.tapTime(a.atMs), this.snap.beatOriginMs);
+        const t = this.tapTime(a.atMs);
+        const r = tap(s, t, this.snap.beatOriginMs);
         if (r.result.counted) {
-          this.set({ state: r.state, lastTap: r.result, tapSeq: this.snap.tapSeq + 1 });
+          // 루퍼 녹음: 이 클릭이 닿은 박 번호와 배율(해금 전에는 recordTap이 무시)
+          const beat = nearestBeat(t, this.snap.beatOriginMs, s.song.bpm).beat;
+          this.set({ state: recordTap(r.state, beat, r.result.mult), lastTap: r.result, tapSeq: this.snap.tapSeq + 1 });
           this.emit({ type: 'tap', result: r.result });
         }
         return;
@@ -222,13 +240,25 @@ export class Game {
       this.commit(r.state, { offline });
     } else {
       // 열어 둔 탭은(숨겨져 타이머가 늦어져도) 플레이 중: 1초 이하로 나눠 진행한다
-      let st = this.snap.state;
-      for (let left = realSec * this.snap.speed; left > 0; left -= 1) st = tick(st, Math.min(1, left), this.deps.wallNow());
+      let st = rollLooper(this.snap.state, this.currentBar(now));
+      for (let left = realSec * this.snap.speed; left > 0; left -= 1) {
+        const dt = Math.min(1, left);
+        st = tick(st, dt, this.deps.wallNow());
+        // 루퍼 재생: 온라인 경로에서만(오프라인·잠자기에는 없음)
+        const lg = looperGain(st, dt);
+        if (lg.gt(0)) st = addNotes(st, lg);
+      }
       if (st !== this.snap.state) this.commit(st);
     }
     // 벽시계가 뒤로 갔을 때도(elapsed < 0) 저장해 기준 시각을 다시 잡는다
     const elapsed = this.deps.wallNow() - this.lastSaveWall;
     if (elapsed >= AUTOSAVE_MS || elapsed < 0) this.save();
+  }
+
+  /** 지금 시각이 속한 마디 번호(박자 격자 기준) */
+  private currentBar(nowMs: number): number {
+    const { bpm, meter } = this.snap.state.song;
+    return Math.floor((nowMs - this.snap.beatOriginMs) / beatMs(bpm) / meter);
   }
 
   /** retryUnavailable: 세이브 코드를 불러온 직후처럼 저장소가 돌아왔을 수 있을 때 'unavailable'이어도 한 번 시도한다 */

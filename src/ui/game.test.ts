@@ -456,3 +456,48 @@ describe('Game 자동 곡 완성', () => {
     expect(snap.beatOriginMs).toBe(clock.perf);
   });
 });
+
+
+describe('Game 루퍼', () => {
+  /** 곡 3개를 완성해 루퍼가 열린 세이브로 시작. 120 BPM = 마디 2초, 기준점 perf 5000 */
+  function looperGame() {
+    const storage = memoryStorage();
+    const s = initialState();
+    saveGame(storage, { ...s, songsCompleted: 3, song: { ...s.song, bpm: 120 } }, 1_000_000);
+    return setup(storage, 1_000_000);
+  }
+
+  it('센 탭을 녹음하고 다음 마디 step에서 루퍼 몫만큼 음표가 늘어난다', () => {
+    const { game, clock } = looperGame();
+    game.dispatch({ type: 'tap' }); // 박 0, 정박 배율 2 → 음표 2
+    expect(game.getSnapshot().state.looper.taking).toEqual([2]);
+    expect(game.getSnapshot().looperActive).toBe(false);
+    const before = game.getSnapshot().state.notes.toNumber();
+    clock.perf = 5000 + 2500; // 마디 1 안(2000ms 이후), 흐른 시간 2.5초
+    game.step();
+    const snap = game.getSnapshot();
+    expect(snap.looperActive).toBe(true);
+    expect(snap.looperBeats).toBe(1);
+    // base 1 × Σloop 2 × 효율 0.5 × (2.5초 / 마디 2초)
+    expect(snap.state.notes.toNumber() - before).toBeCloseTo(1 * 2 * 0.5 * (2.5 / 2), 9);
+  });
+
+  it('해금 전에는 녹음하지 않고 루퍼 음표도 없다', () => {
+    const { game, clock } = setup();
+    game.dispatch({ type: 'tap' });
+    expect(game.getSnapshot().state.looper.taking).toEqual([]);
+    const before = game.getSnapshot().state.notes.toNumber();
+    clock.perf += 5000;
+    game.step();
+    expect(game.getSnapshot().state.notes.toNumber()).toBe(before);
+  });
+
+  it('오프라인(절전) 경로에서는 루퍼가 돌지 않는다', () => {
+    const { game, clock } = looperGame();
+    game.dispatch({ type: 'tap' });
+    const before = game.getSnapshot().state.notes.toNumber();
+    clock.perf += 3 * 3600 * 1000;
+    game.step();
+    expect(game.getSnapshot().state.notes.toNumber()).toBe(before);
+  });
+});
