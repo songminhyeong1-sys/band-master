@@ -23,7 +23,6 @@ export function instrumentRate(s: GameState, id: InstrumentId, fx: Effects = eff
 }
 
 /** 밴드 전체 초당 음표 */
-export function totalRate(s: GameState): Decimal {
-  const fx = effects(s);
+export function totalRate(s: GameState, fx: Effects = effects(s)): Decimal {
   return INSTRUMENT_IDS.reduce((a, id) => a.add(instrumentRate(s, id, fx)), D(0));
 }

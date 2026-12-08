@@ -51,4 +51,12 @@ describe('toJSON / fromJSON', () => {
     const text = JSON.stringify({ version: SAVE_VERSION, savedAt: 0, state: { notes: 'abc' } });
     expect(() => fromJSON(text)).toThrow(SaveError);
   });
+  it('업그레이드의 중복과 모르는 id는 버린다', () => {
+    const text = JSON.stringify({
+      version: SAVE_VERSION,
+      savedAt: 0,
+      state: { upgrades: ['pad-1', 'pad-1', '없는것', 'drums-x2'] },
+    });
+    expect(fromJSON(text).state.upgrades).toEqual(['pad-1', 'drums-x2']);
+  });
 });

@@ -33,4 +33,14 @@ describe('isStateFinite', () => {
     const s = initialState();
     expect(isStateFinite({ ...s, owned: { ...s.owned, bass: NaN } })).toBe(false);
   });
+  it('완성 곡 수가 음수면 거짓', () => {
+    expect(isStateFinite({ ...initialState(), songsCompleted: -1 })).toBe(false);
+  });
+  it('곡 번호가 정수가 아니면 거짓', () => {
+    const s = initialState();
+    expect(isStateFinite({ ...s, song: { ...s.song, index: 1.5 } })).toBe(false);
+  });
+  it('플레이 시간이 음수면 거짓', () => {
+    expect(isStateFinite({ ...initialState(), playTimeSec: -1 })).toBe(false);
+  });
 });

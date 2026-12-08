@@ -78,5 +78,7 @@ export function isStateFinite(s: GameState): boolean {
   const decs = [s.notes, s.songEarned, s.totalEarned, s.compositionPoints];
   if (!decs.every((d) => isFiniteD(d) && d.gte(0))) return false;
   if (!INSTRUMENT_IDS.every((id) => Number.isFinite(s.owned[id]) && s.owned[id] >= 0)) return false;
-  return Number.isFinite(s.playTimeSec) && Number.isFinite(s.song.bpm) && s.song.bpm > 0;
+  const isCount = (n: number) => Number.isInteger(n) && n >= 0;
+  if (!isCount(s.songsCompleted) || !isCount(s.song.index)) return false;
+  return Number.isFinite(s.playTimeSec) && s.playTimeSec >= 0 && Number.isFinite(s.song.bpm) && s.song.bpm > 0;
 }

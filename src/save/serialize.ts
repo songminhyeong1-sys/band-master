@@ -4,6 +4,7 @@
  * 패드 기억은 저장하지 않는다(박자 기준점이 세션마다 바뀜).
  */
 import { INSTRUMENT_IDS } from '../content/instruments';
+import { upgradeDef } from '../content/upgrades';
 import { D, type Decimal } from '../core/num';
 import { initialPad, initialState, isStateFinite, type GameState, type Owned } from '../core/state';
 
@@ -51,6 +52,16 @@ function num(v: unknown, fallback: number): number {
   return v;
 }
 
+/** 문자열만, 모르는 id와 중복은 버리고 처음 나온 순서를 지킨다 */
+function readUpgrades(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [];
+  for (const u of v) {
+    if (typeof u === 'string' && upgradeDef(u) && !out.includes(u)) out.push(u);
+  }
+  return out;
+}
+
 export function fromJSON(text: string): { state: GameState; savedAt: number } {
   let raw: Raw;
   try {
@@ -76,7 +87,7 @@ export function fromJSON(text: string): { state: GameState; savedAt: number } {
     songEarned: dec(s.songEarned, base.songEarned),
     totalEarned: dec(s.totalEarned, base.totalEarned),
     owned,
-    upgrades: Array.isArray(s.upgrades) ? s.upgrades.filter((u): u is string => typeof u === 'string') : [],
+    upgrades: readUpgrades(s.upgrades),
     compositionPoints: dec(s.compositionPoints, base.compositionPoints),
     songsCompleted: num(s.songsCompleted, 0),
     song: { index: num(songRaw.index, base.song.index), bpm: num(songRaw.bpm, base.song.bpm) },
