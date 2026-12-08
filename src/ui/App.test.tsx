@@ -192,3 +192,68 @@ describe('App 소리 화면', () => {
     expect(screen.queryByRole('button', { name: /소리/ })).toBeNull();
   });
 });
+
+describe('App 진행 화면', () => {
+  it('곡 0이면 작곡·선곡·앨범 탭이 없다', () => {
+    setup();
+    expect(screen.queryByRole('tab', { name: '작곡' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: '선곡' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: '앨범' })).toBeNull();
+  });
+
+  it('곡 수 1이면 선곡 탭과 알림이 뜬다', () => {
+    const { game } = setup();
+    act(() => game.dispatch({ type: 'devAdd', what: 'songs', amount: 1 }));
+    expect(screen.getByRole('tab', { name: '선곡' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '작곡' })).toBeInTheDocument();
+    expect(screen.getByText(/선곡이 열렸습니다/)).toBeInTheDocument();
+  });
+
+  it('작곡 탭에서 노드를 사면 포인트가 준다', async () => {
+    const { game, user } = setup();
+    act(() => {
+      game.dispatch({ type: 'devAdd', what: 'songs', amount: 1 });
+      game.dispatch({ type: 'devAdd', what: 'cp', amount: 5 });
+    });
+    await user.click(screen.getByRole('tab', { name: '작곡' }));
+    await user.click(screen.getByRole('button', { name: '첫 데모 구매' }));
+    expect(screen.getByLabelText('작곡 포인트')).toHaveTextContent('4');
+    expect(game.getSnapshot().state.tree).toContain('t-mult1');
+  });
+
+  it('선곡에서 블루스를 고르면 다음 곡 장르가 blues', async () => {
+    const { game, user } = setup();
+    act(() => game.dispatch({ type: 'devAdd', what: 'songs', amount: 1 }));
+    await user.click(screen.getByRole('tab', { name: '선곡' }));
+    await user.click(screen.getByRole('button', { name: '블루스 고르기' }));
+    expect(game.getSnapshot().state.nextGenre).toBe('blues');
+  });
+
+  it('앨범 탭에서 발매를 확인하면 앨범이 늘어난다', async () => {
+    const { game, user } = setup();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    act(() => {
+      game.dispatch({ type: 'devAdd', what: 'songs', amount: 10 });
+      game['set']({ state: { ...game.getSnapshot().state, album: { songs: 10, pointsEarned: game.getSnapshot().state.compositionPoints.add(4), genresUsed: ['rock'] } } });
+    });
+    await user.click(screen.getByRole('tab', { name: '앨범' }));
+    await user.click(screen.getByRole('button', { name: /앨범 발매/ }));
+    expect(game.getSnapshot().state.albumsReleased).toBe(1);
+  });
+
+  it('엔딩 모달이 뜨고 계속하기로 닫힌다', async () => {
+    const { game, user } = setup();
+    act(() => game.dispatch({ type: 'devAdd', what: 'albums', amount: 5 }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('앨범 5장 발매');
+    await user.click(screen.getByRole('button', { name: '계속하기' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(game.getSnapshot().state.endingSeen).toBe(true);
+  });
+
+  it('매니저가 열리면 악기 탭에 토글이 있고, 끌 수 있다', async () => {
+    const { game, user } = setup();
+    act(() => game.dispatch({ type: 'devAdd', what: 'songs', amount: 5 }));
+    await user.click(screen.getByRole('checkbox', { name: /드럼·베이스 매니저/ }));
+    expect(game.getSnapshot().state.managers.managerRhythm).toBe(false);
+  });
+});

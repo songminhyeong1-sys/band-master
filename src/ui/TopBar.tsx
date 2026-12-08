@@ -1,4 +1,4 @@
-/** 위쪽 자원 표시: 음표·초당 생산, 곡을 하나라도 완성했으면 작곡 포인트 */
+/** 위쪽 자원 표시: 음표·초당 생산, 곡을 하나라도 완성했으면 작곡 포인트, 앨범을 냈으면 팬 */
 import { formatNum } from '../core/num';
 import { totalRate } from '../core/production';
 import { useAudioState } from './AudioContext';
@@ -23,6 +23,14 @@ export function TopBar() {
           <span className="res-label">작곡 포인트</span>
           <span className="res-value" aria-label="작곡 포인트">
             {formatNum(s.compositionPoints)}
+          </span>
+        </div>
+      )}
+      {s.albumsReleased > 0 && (
+        <div className="res">
+          <span className="res-label">팬</span>
+          <span className="res-value" aria-label="팬">
+            {formatNum(s.fans)}
           </span>
         </div>
       )}

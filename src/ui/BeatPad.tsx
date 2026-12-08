@@ -6,6 +6,7 @@ import { memo, useEffect, useState, type KeyboardEvent, type MouseEvent, type Po
 import { beatInBar } from '../core/beat';
 import { formatNum } from '../core/num';
 import { OFF_BEAT_MULT } from '../core/tap';
+import { isUnlocked } from '../core/unlocks';
 import { useAudio } from './AudioContext';
 import { useGame, useGameInstance } from './GameContext';
 
@@ -93,9 +94,11 @@ export function BeatPad() {
         박자 패드
       </button>
       <p className="pad-info">{info}</p>
-      <p className="song-info">
-        곡 {s.song.index + 1} · 락 · {s.song.bpm} BPM
-      </p>
+      {isUnlocked(s, 'looper') && (
+        <p className={snap.looperActive ? 'looper on' : 'looper'}>
+          {snap.looperActive ? `루퍼 ●(${snap.looperBeats}박 반복)` : '루퍼: 한 마디 쳐서 녹음'}
+        </p>
+      )}
     </section>
   );
 }

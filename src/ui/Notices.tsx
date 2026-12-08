@@ -1,5 +1,6 @@
-/** 알림: 자리 비운 동안 번 음표(1분 이상일 때), 백업을 불러왔을 때, 저장이 멈추거나 실패한 경우(새 버전 세이브·저장소 사용 불가·저장 실패) */
+/** 알림: 새 마일스톤(해금) 안내, 자리 비운 동안 번 음표(1분 이상일 때), 백업을 불러왔을 때, 저장이 멈추거나 실패한 경우(새 버전 세이브·저장소 사용 불가·저장 실패) */
 import { useState } from 'react';
+import type { FeatureId } from '../content/milestones';
 import { formatNum } from '../core/num';
 import { formatDuration } from './format';
 import type { Snapshot } from './game';
@@ -11,14 +12,30 @@ const SAVE_ISSUE_TEXT = {
   failed: '진행을 저장하지 못했습니다. 브라우저 저장 공간이 꽉 찼을 수 있습니다.',
 } as const;
 
+/** 해금되면 새로 보이는 탭의 이름 */
+const NEW_TAB: Partial<Record<FeatureId, string>> = { selection: '선곡', albumTab: '앨범' };
+
 export function Notices() {
   const { game, snap } = useGame();
   const [backupSeen, setBackupSeen] = useState(false);
   // 닫은 종류만 숨긴다(다른 종류의 경고가 새로 생기면 다시 보인다)
   const [dismissed, setDismissed] = useState<Snapshot['saveIssue']>(null);
   const o = snap.offline;
+  const m = snap.pendingNotices[0];
+  const tabs = m ? m.features.flatMap((f) => (f in NEW_TAB ? [NEW_TAB[f]] : [])) : [];
   return (
     <>
+      {m && (
+        <div className="notice" role="status">
+          <span>
+            {m.text}
+            {tabs.length > 0 && ` (새 탭: ${tabs.join('·')})`}
+          </span>
+          <button type="button" onClick={() => game.dispatch({ type: 'dismissNotice' })}>
+            닫기
+          </button>
+        </div>
+      )}
       {o && o.seconds >= 60 && (
         <div className="notice" role="status">
           자리 비운 동안({formatDuration(o.seconds)}) +{formatNum(o.gained)} ♪
