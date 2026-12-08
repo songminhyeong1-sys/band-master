@@ -24,6 +24,7 @@
 
 1. 사용자 청취·플레이 → 수정 목록 반영(청취 항목: 결정 15·25·53, 설계 질문: 아래 미룬 메모의 트리·장르)
 2. `feat/plan3`을 `main`에 병합
+- 바로 할 수 있는 작은 일: 악기 줄에 시너지 표시(베이스 1대마다 드럼 +3% 등이 화면에 안 보임 — 사용자 질문에서 나옴)
 3. GitHub 공개 저장소 만들기(사용자) → remote 연결 → 아래 '배포 순서' 따라 하기
 
 ### 배포 순서(처음 한 번)
@@ -50,6 +51,7 @@
 ## 4. 다른 PC에서 시작하는 법
 
 1. `git clone https://github.com/songminhyeong1-sys/band-master C:\dev\band-master`
-2. `npm install`
-3. `npx vitest run`으로 확인 → `npm run dev`
-4. 이 파일과 설계서를 읽고 이어 간다
+2. `git checkout feat/plan3`(main에 병합하기 전까지 작업 브랜치)
+3. `npm install`
+4. `npx vitest run`으로 확인 → `npm run dev`
+5. 이 파일과 설계서를 읽고 이어 간다
