@@ -12,6 +12,7 @@ const game = new Game({
   storage: openStorage(() => window.localStorage),
 });
 game.start();
+import.meta.hot?.dispose(() => game.stop());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

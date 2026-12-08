@@ -2,16 +2,53 @@
  * 박자 패드. 화면의 점 4개가 박을 보여 줘서 소리를 꺼도 박자를 맞출 수 있다.
  * 마우스·터치는 pointerdown, 키보드는 Space/Enter(꾹 누름 반복은 무시)로 누른다.
  */
-import type { KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { beatInBar } from '../core/beat';
 import { formatNum } from '../core/num';
 import { useGame } from './GameContext';
 
+/** 박 점 4개. 50ms 루프와 무관하게 화면 프레임(rAF)마다 박을 계산하고, 박 번호가 바뀔 때만 다시 그린다 */
+function BeatDots({ originMs, bpm }: { originMs: number; bpm: number }) {
+  const { game } = useGame();
+  const [beat, setBeat] = useState(() => beatInBar(game.perfNow(), originMs, bpm));
+  useEffect(() => {
+    let id = 0;
+    const loop = () => {
+      setBeat(beatInBar(game.perfNow(), originMs, bpm));
+      id = requestAnimationFrame(loop);
+    };
+    id = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(id);
+  }, [game, originMs, bpm]);
+  return (
+    <div className="beat-dots" aria-hidden="true">
+      {[0, 1, 2, 3].map((i) => (
+        <span key={i} className={i === beat ? 'dot on' : 'dot'} />
+      ))}
+    </div>
+  );
+}
+
 export function BeatPad() {
   const { game, snap } = useGame();
   const s = snap.state;
-  const beat = beatInBar(game.perfNow(), snap.beatOriginMs, s.song.bpm);
   const t = snap.lastTap;
+
+  // 마우스는 왼쪽 버튼만(오른쪽·가운데 버튼 무시)
+  const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    game.dispatch({ type: 'tap' });
+  };
+
+  // pointerdown·키 입력을 거치지 않은 클릭(보조 기기 등)만 친다. 마우스·터치 클릭은 detail > 0
+  const onClick = (e: MouseEvent<HTMLButtonElement>) => {
+    if (e.detail === 0) game.dispatch({ type: 'tap' });
+  };
+
+  // Space는 keyup에서 click이 따로 나는 브라우저가 있어 막는다
+  const onKeyUp = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === ' ') e.preventDefault();
+  };
 
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
@@ -25,16 +62,14 @@ export function BeatPad() {
 
   return (
     <section className="pad-area">
-      <div className="beat-dots" aria-hidden="true">
-        {[0, 1, 2, 3].map((i) => (
-          <span key={i} className={i === beat ? 'dot on' : 'dot'} />
-        ))}
-      </div>
+      <BeatDots originMs={snap.beatOriginMs} bpm={s.song.bpm} />
       <button
         type="button"
         className={t?.onBeat ? 'pad pad-hit' : 'pad'}
-        onPointerDown={() => game.dispatch({ type: 'tap' })}
+        onPointerDown={onPointerDown}
+        onClick={onClick}
         onKeyDown={onKeyDown}
+        onKeyUp={onKeyUp}
       >
         박자 패드
       </button>

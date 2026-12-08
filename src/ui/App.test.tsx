@@ -93,4 +93,13 @@ describe('App', () => {
     setup(st);
     expect(screen.getByText(/직전 백업을 불러왔습니다/)).toBeInTheDocument();
   });
+
+  it('pointerdown 없이 온 클릭(detail 0)은 치고, 마우스 클릭(detail 1)은 중복으로 치지 않는다', () => {
+    setup();
+    const pad = screen.getByRole('button', { name: '박자 패드' });
+    fireEvent.click(pad, { detail: 1 });
+    expect(screen.getByLabelText('음표')).toHaveTextContent('0');
+    fireEvent.click(pad, { detail: 0 });
+    expect(screen.getByLabelText('음표')).toHaveTextContent('2');
+  });
 });

@@ -39,7 +39,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .beat-dots { display: flex; justify-content: center; gap: 10px; margin-bottom: 12px; }
 .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line); }
 .dot.on { background: var(--accent); }
-.pad { width: 180px; height: 180px; border-radius: 50%; font-size: 1.1rem; background: #2a2738; touch-action: manipulation; user-select: none; }
+.pad { width: 180px; height: 180px; border-radius: 50%; font-size: 1.1rem; background: #2a2738; touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
 .pad:active { transform: scale(0.97); }
 .pad-hit { box-shadow: 0 0 0 4px var(--hit); }
 .pad-info { min-height: 1.4em; color: var(--muted); }
