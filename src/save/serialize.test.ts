@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { D } from '../core/num';
 import { initialState, type GameState } from '../core/state';
-import { SAVE_VERSION, SaveError, fromJSON, toJSON } from './serialize';
+import { NewerVersionError, SAVE_VERSION, SaveError, fromJSON, toJSON } from './serialize';
 
 function sample(): GameState {
   const s = initialState();
@@ -42,6 +42,19 @@ describe('toJSON / fromJSON', () => {
   it('더 새 버전이면 SaveError', () => {
     const text = JSON.stringify({ version: SAVE_VERSION + 1, savedAt: 0, state: {} });
     expect(() => fromJSON(text)).toThrow(SaveError);
+    expect(() => fromJSON(text)).toThrow(NewerVersionError);
+  });
+  it('state가 없거나 객체가 아니면 SaveError', () => {
+    for (const state of [undefined, null, 5, 'x', []]) {
+      const text = JSON.stringify({ version: SAVE_VERSION, savedAt: 0, state });
+      expect(() => fromJSON(text)).toThrow('세이브 형식이 아닙니다');
+    }
+  });
+  it('savedAt이 숫자가 아니면 null', () => {
+    const text = JSON.stringify({ version: SAVE_VERSION, state: {} });
+    expect(fromJSON(text).savedAt).toBeNull();
+    const text2 = JSON.stringify({ version: SAVE_VERSION, savedAt: '5', state: {} });
+    expect(fromJSON(text2).savedAt).toBeNull();
   });
   it('숫자가 NaN이면 SaveError', () => {
     const text = JSON.stringify({ version: SAVE_VERSION, savedAt: 0, state: { notes: 'NaN' } });
@@ -51,12 +64,12 @@ describe('toJSON / fromJSON', () => {
     const text = JSON.stringify({ version: SAVE_VERSION, savedAt: 0, state: { notes: 'abc' } });
     expect(() => fromJSON(text)).toThrow(SaveError);
   });
-  it('업그레이드의 중복과 모르는 id는 버린다', () => {
+  it('업그레이드의 중복만 버리고 모르는 id는 지킨다', () => {
     const text = JSON.stringify({
       version: SAVE_VERSION,
       savedAt: 0,
       state: { upgrades: ['pad-1', 'pad-1', '없는것', 'drums-x2'] },
     });
-    expect(fromJSON(text).state.upgrades).toEqual(['pad-1', 'drums-x2']);
+    expect(fromJSON(text).state.upgrades).toEqual(['pad-1', '없는것', 'drums-x2']);
   });
 });

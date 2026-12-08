@@ -33,6 +33,10 @@ describe('isStateFinite', () => {
     const s = initialState();
     expect(isStateFinite({ ...s, owned: { ...s.owned, bass: NaN } })).toBe(false);
   });
+  it('악기 수가 정수가 아니면 거짓', () => {
+    const s = initialState();
+    expect(isStateFinite({ ...s, owned: { ...s.owned, drums: 1.5 } })).toBe(false);
+  });
   it('완성 곡 수가 음수면 거짓', () => {
     expect(isStateFinite({ ...initialState(), songsCompleted: -1 })).toBe(false);
   });

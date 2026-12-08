@@ -33,7 +33,7 @@ export function exportCode(s: GameState, now: number): string {
   return `${PREFIX}.${toBase64(json)}.${fnv1a(json)}`;
 }
 
-export function importCode(code: string): { state: GameState; savedAt: number } {
+export function importCode(code: string): { state: GameState; savedAt: number | null } {
   const parts = code.trim().split('.');
   if (parts.length !== 3 || parts[0] !== PREFIX) throw new SaveError('Band Master 세이브 코드가 아닙니다');
   let json: string;

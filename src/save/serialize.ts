@@ -4,13 +4,15 @@
  * 패드 기억은 저장하지 않는다(박자 기준점이 세션마다 바뀜).
  */
 import { INSTRUMENT_IDS } from '../content/instruments';
-import { upgradeDef } from '../content/upgrades';
 import { D, type Decimal } from '../core/num';
 import { initialPad, initialState, isStateFinite, type GameState, type Owned } from '../core/state';
 
 export const SAVE_VERSION = 1;
 
 export class SaveError extends Error {}
+
+/** 이 게임보다 새 버전이 만든 세이브. 깨진 것이 아니므로 덮어쓰면 안 된다 */
+export class NewerVersionError extends SaveError {}
 
 type Raw = Record<string, unknown>;
 
@@ -52,17 +54,17 @@ function num(v: unknown, fallback: number): number {
   return v;
 }
 
-/** 문자열만, 모르는 id와 중복은 버리고 처음 나온 순서를 지킨다 */
+/** 문자열만, 중복은 버리고 처음 나온 순서를 지킨다. 모르는 id는 새 버전 세이브일 수 있어 지킨다 */
 function readUpgrades(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
   const out: string[] = [];
   for (const u of v) {
-    if (typeof u === 'string' && upgradeDef(u) && !out.includes(u)) out.push(u);
+    if (typeof u === 'string' && !out.includes(u)) out.push(u);
   }
   return out;
 }
 
-export function fromJSON(text: string): { state: GameState; savedAt: number } {
+export function fromJSON(text: string): { state: GameState; savedAt: number | null } {
   let raw: Raw;
   try {
     raw = asRaw(JSON.parse(text));
@@ -71,8 +73,11 @@ export function fromJSON(text: string): { state: GameState; savedAt: number } {
   }
   const version = raw.version;
   if (typeof version !== 'number') throw new SaveError('세이브 형식이 아닙니다');
-  if (version > SAVE_VERSION) throw new SaveError('더 새 버전 게임의 세이브입니다. 게임을 새로 고침해 주세요');
-  let s = asRaw(raw.state);
+  if (version > SAVE_VERSION) throw new NewerVersionError('더 새 버전 게임의 세이브입니다. 게임을 새로 고침해 주세요');
+  if (raw.state === null || typeof raw.state !== 'object' || Array.isArray(raw.state)) {
+    throw new SaveError('세이브 형식이 아닙니다');
+  }
+  let s = raw.state as Raw;
   for (let v = version; v < SAVE_VERSION; v++) {
     const migrate = MIGRATIONS[v];
     if (!migrate) throw new SaveError(`버전 ${v} 세이브는 바꿀 수 없습니다`);
@@ -95,5 +100,5 @@ export function fromJSON(text: string): { state: GameState; savedAt: number } {
     playTimeSec: num(s.playTimeSec, 0),
   };
   if (!isStateFinite(state)) throw new SaveError('세이브 숫자가 깨져 있습니다');
-  return { state, savedAt: typeof raw.savedAt === 'number' ? raw.savedAt : Date.now() };
+  return { state, savedAt: typeof raw.savedAt === 'number' && Number.isFinite(raw.savedAt) ? raw.savedAt : null };
 }
