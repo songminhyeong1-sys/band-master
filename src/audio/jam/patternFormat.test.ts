@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { GENRE_IDS } from '../../content/genres';
 import { parseNumeral } from '../../music/chord';
+import { PATTERNS } from './patterns';
 import { arpEvents, bassEvents, compEvents, drumEvents, voice } from './patternFormat';
 import { levelOf } from './types';
 
@@ -71,5 +73,98 @@ describe('compEvents / arpEvents', () => {
     const chordAt = (b: number) => (b < 2 ? E : A7);
     const ev = compEvents({ kind: 'comp', steps: 2, hits: 'XX', voicing: 'power', register: 40 }, 'rhythm', chordAt, 4);
     expect(ev.filter((e) => e.beat === 2).map((e) => e.midi)[0]).toBe(45); // A: 40에 가장 가까운 A는 45
+  });
+});
+
+describe('마디 중간 코드 바뀜', () => {
+  const E7 = parseNumeral('I7', 4);
+  const Cs7 = parseNumeral('VI7', 4); // C#7
+  const turn = (b: number) => (b < 2 ? E7 : Cs7);
+  it('베이스 늘이기는 코드가 바뀌는 칸에서 끊고 새 코드로 다시 친다', () => {
+    const ev = bassEvents({ steps: 8, line: 'R-------', register: 40 }, turn, 9, 4);
+    expect(ev.map((e) => [e.beat, e.dur, e.midi])).toEqual([[0, 2, 40], [2, 2, 37]]);
+    expect(ev[1].vel).toBe(ev[0].vel);
+  });
+  it('컴핑 늘이기도 새 보이싱으로 다시 친다', () => {
+    const ev = compEvents({ kind: 'comp', steps: 8, hits: 'X-------', voicing: 'triad', register: 52 }, 'rhythm', turn, 4);
+    const first = ev.filter((e) => e.beat === 0);
+    const second = ev.filter((e) => e.beat === 2);
+    expect(first.length).toBe(3);
+    expect(second.length).toBe(3);
+    expect([...first, ...second].every((e) => e.dur === 2 && e.vel === 0.75)).toBe(true);
+    expect(second.map((e) => e.midi)).toEqual(voice(Cs7, 'triad', 52));
+  });
+  it('아르페지오 늘이기도 같은 숫자를 새 보이싱에서', () => {
+    const ev = arpEvents({ kind: 'arp', steps: 8, notes: '2-------', register: 52 }, 'keys', turn, 4);
+    expect(ev.map((e) => [e.beat, e.dur, e.midi])).toEqual([
+      [0, 2, voice(E7, 'seventh', 52)[1]],
+      [2, 2, voice(Cs7, 'seventh', 52)[1]],
+    ]);
+  });
+});
+
+describe('베이스 5는 코드의 5음', () => {
+  it('감7화음(#iv°7)이면 b5', () => {
+    const d = parseNumeral('#iv°7', 4);
+    const ev = bassEvents({ steps: 1, line: '5', register: 40 }, () => d, 4, 4);
+    const r = bassEvents({ steps: 1, line: 'R', register: 40 }, () => d, 4, 4)[0].midi;
+    expect(ev[0].midi - r).toBe(6);
+  });
+  it('장화음이면 완전5도', () => {
+    const r = bassEvents({ steps: 1, line: 'R', register: 40 }, at(), 4, 4)[0].midi;
+    expect(bassEvents({ steps: 1, line: '5', register: 40 }, at(), 4, 4)[0].midi - r).toBe(7);
+  });
+});
+
+describe('셸 보이싱 예외', () => {
+  it('파워코드는 NaN 없이', () => {
+    const v = voice(parseNumeral('I5', 4), 'shell', 40);
+    expect(v.every(Number.isFinite)).toBe(true);
+    expect(v).toEqual([40, 47]);
+  });
+  it('6코드는 7음이 없으니 5음', () => {
+    expect(voice(parseNumeral('I6', 4), 'shell', 40)).toEqual([40, 44, 47]);
+  });
+  it('dim7은 b5', () => {
+    expect(voice(parseNumeral('#iv°7', 4), 'shell', 40).length).toBe(3);
+  });
+});
+
+describe('모르는 문자는 Error', () => {
+  it('드럼·베이스·컴핑·아르페지오', () => {
+    expect(() => drumEvents({ steps: 4, lanes: { kick: 'X?..' } }, 4)).toThrow();
+    expect(() => bassEvents({ steps: 4, line: 'R?..', register: 40 }, at(), 4, 4)).toThrow();
+    expect(() => compEvents({ kind: 'comp', steps: 4, hits: 'X?..', voicing: 'triad', register: 52 }, 'rhythm', at(), 4)).toThrow();
+    expect(() => arpEvents({ kind: 'arp', steps: 4, notes: '1?..', register: 52 }, 'keys', at(), 4)).toThrow();
+  });
+});
+
+describe('모든 패턴 표 × 여러 코드', () => {
+  const chords = ['I', 'I7', 'ii7', '#iv°7', 'I5'].map((n) => parseNumeral(n, 4));
+  const LEVELS = [1, 2, 3, 4, 5] as const;
+  const check = (ev: ReturnType<typeof bassEvents>, meter: number) => {
+    for (const e of ev) {
+      expect(Number.isInteger(e.midi) && e.midi >= 0 && e.midi <= 127).toBe(true);
+      expect(e.beat).toBeGreaterThanOrEqual(0);
+      expect(e.beat + e.dur).toBeLessThanOrEqual(meter + 1e-9);
+    }
+  };
+  it('midi·beat·dur가 정상 범위', () => {
+    for (const g of GENRE_IDS) {
+      const P = PATTERNS[g];
+      for (const c of chords) {
+        for (const meter of [4]) {
+          for (const l of LEVELS) {
+            check(drumEvents(P.drums[l], meter), meter);
+            check(bassEvents(P.bass[l], () => c, c.root, meter), meter);
+            check(compEvents(P.rhythm[l], 'rhythm', () => c, meter), meter);
+            const k = P.keys[l];
+            check(k.kind === 'comp' ? compEvents(k, 'keys', () => c, meter) : arpEvents(k, 'keys', () => c, meter), meter);
+          }
+          check(drumEvents(P.drumFill, meter), meter);
+          check(drumEvents(P.drumBreak, meter), meter);
+        }
+      }
+    }
   });
 });

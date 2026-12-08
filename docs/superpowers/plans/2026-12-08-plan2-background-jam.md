@@ -442,7 +442,7 @@ export function voice(chord: Chord, voicing: Voicing, register: number): number[
 - **베이스** 문자: `R` 근음, `3` 코드 둘째 구성음, `5` 완전5도(근음+7), `6` 근음+9, `7` 코드에 7음이 있으면 그 음(10 또는 11), 없으면 근음+12, `8` 근음+12, `A` 다음 코드 근음(nextRoot, 피치 클래스)의 반음 아래, `-` 앞 음 늘이기, `.` 쉼. 음높이: 근음 MIDI = `nearestMidi(chord.root, register)`, 나머지는 그 근음 기준 위로. `A`는 `nearestMidi(nextRoot, register) - 1`. 세기 0.75(박 머리 = 칸 위치가 정수 박이면 0.8). dur = 칸 하나 × (뒤따르는 `-` 수 + 1).
 - **컴핑** 문자: `X` 0.75, `x` 0.5, `-` 늘이기, `.` 쉼. 칸마다 그 자리 코드로 `voice(...)`의 음을 모두(같은 beat) 낸다.
 - **voice**: power = [r, r+7, r+12], triad = 코드 앞 세 구성음, seventh = 구성음 앞 네 개(셋뿐이면 셋 + 근음 옥타브), shell = [r, r+3째 구성음(3도), r+7음(없으면 5도)] — 여기서 r = `nearestMidi(chord.root, register)`, 각 구성음은 r + tones[i]. 결과 오름차순.
-- **아르페지오** 문자: `1`~`4` = `voice(chord, 'seventh', register)`의 n번째 음(1부터, 넘치면 마지막 음 + 12), `-` 늘이기, `.` 쉼. 세기 0.55.
+- **아르페지오** 문자: `1`~`9` = `voice(chord, 'seventh', register)`의 n번째 음(1부터, 넘치면 마지막 음 + 12), `-` 늘이기, `.` 쉼. 세기 0.55.
 
 **테스트**
 
@@ -807,7 +807,7 @@ export function renderBar(spec: JamSpec, bar: number): NoteEvent[];
   - break: 드럼 = drumBreak, 베이스 = 마디 첫 박 근음 하나(dur = meter, 세기 0.6), 리듬기타 = 1단계 패턴, 키보드 = 1단계 패턴, 리드 = 없음
 - 드럼 필: 섹션 마지막 마디이고 드럼 L ≥ 4이면(break 제외) 그 마디는 drumFill.
 - 크래시: 코러스 첫 마디 첫 박, 드럼 L ≥ 3이면 crash(49) 세기 0.7 하나 더.
-- 리드: 진행 첫 코드가 대문자면 장르 leadScale을 키 근음(keyPc)에서, 소문자면 leadScaleMinor를 **그 첫 코드의 근음**에서(예: vi로 시작하는 진행은 vi 마이너 펜타 = 키의 장조 펜타와 같은 음들, i로 시작하면 키 근음) — `scaleMidis(scaleRoot, scale, register)`. rand = `mulberry32(hashSeed(spec.seed, 'lead', bar))`. prevMidi는 같은 프레이즈의 앞 마디가 있으면 `arrangeBar`를 그 마디로 다시 계산해 리드 마지막 음을 얻는다(재귀는 한 단계, phraseBars ≤ 2).
+- 리드: 진행 첫 코드가 대문자면 장르 leadScale을 키 근음(keyPc)에서, 소문자면 leadScaleMinor를 **그 첫 코드의 근음**에서(예: vi로 시작하는 진행은 vi 마이너 펜타 = 키의 장조 펜타와 같은 음들, i로 시작하면 키 근음) — `scaleMidis(scaleRoot, scale, style.register[0], style.register[1])`. rand = `mulberry32(hashSeed(spec.seed, 'lead', bar))`. prevMidi는 같은 프레이즈의 앞 마디가 있으면 `arrangeBar`를 그 마디로 다시 계산해 리드 마지막 음을 얻는다(재귀는 한 단계, phraseBars ≤ 2).
 
 **bgm.ts** — BGM 규칙(설계서 3.1~3.2)
 
@@ -1372,7 +1372,7 @@ export class AudioController {
 **Files:** Modify `docs/HANDOFF.md`, `docs/decisions.md`, `CLAUDE.md`
 
 - HANDOFF "1. 지금 상태"에 계획 2 완료 항목: 배경 잼(락·블루스, 단계 1~5, 형식 벌스·코러스·브레이크), SF2 실제 악기(받는 동안 신스), BGM 규칙, 탭·구매 소리, 음소거·볼륨, 개발 도구 잼 장르. "귀로 아직 안 들어 봄 — 사용자 청취 필요"를 굵게. 다음 할 일 1번을 계획 3으로.
-- decisions.md에 추가:
+- decisions.md에 추가(번호는 그때 표의 다음 빈 번호부터 차례로 — 아래 번호는 예시):
   - 11: Tone.js 대신 WebAudio 직접 + 자체 스케줄러 — 게임 박자 격자(performance.now)와 오디오 시각을 직접 맞추려고, 의존성도 줄임
   - 12: 탭이 안 보여도 잼은 계속, 숨은 탭에서는 1.5초 앞까지 미리 예약
   - 13: 락·블루스의 악기 음색·패턴·믹스 값은 Claude가 정한 첫 값(계획 2 Task 5·8) — 청취 후 조정

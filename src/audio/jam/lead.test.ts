@@ -39,3 +39,25 @@ describe('leadBar', () => {
     expect(leadBar(ctx(0, 9))).toEqual(leadBar(ctx(0, 9)));
   });
 });
+
+describe('leadBar 이어짐·빈 스케일', () => {
+  it('프레이즈 둘째 마디는 앞 마디 끝 음에서 maxStep 안으로 이어진다', () => {
+    const chordPcs = new Set(E.tones.map((t) => (E.root + t) % 12));
+    for (let seed = 1; seed < 80; seed++) {
+      const prevMidi = scale[Math.floor(scale.length / 2)];
+      const ev = leadBar({ ...ctx(1, seed), prevMidi });
+      if (!ev.length) continue;
+      const first = ev[0];
+      const di = Math.abs(scale.indexOf(first.midi) - scale.indexOf(prevMidi));
+      if (first.beat % 2 === 0 || ev.length === 1) {
+        // 정박·끝 음이면 코드 구성음으로 붙을 수 있다
+        expect(chordPcs.has(first.midi % 12)).toBe(true);
+      } else {
+        expect(di).toBeLessThanOrEqual(style.maxStep);
+      }
+    }
+  });
+  it('스케일이 비면 []', () => {
+    expect(leadBar({ ...ctx(0), scaleMidis: [] })).toEqual([]);
+  });
+});
