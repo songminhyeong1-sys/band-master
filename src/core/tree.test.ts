@@ -8,6 +8,9 @@ function withPoints(n: number, tree: string[] = []): GameState {
 }
 
 describe('작곡 트리 사기', () => {
+  it('없는 노드는 locked', () => {
+    expect(nodeState(withPoints(100), 'no-such-node')).toBe('locked');
+  });
   it('requires 없는 노드를 산다', () => {
     const s = buyNode(withPoints(1), 't-mult1');
     expect(s.tree).toEqual(['t-mult1']);

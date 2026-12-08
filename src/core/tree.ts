@@ -7,7 +7,8 @@ import type { GameState } from './state';
 export function nodeState(s: GameState, id: string): 'owned' | 'available' | 'locked' {
   if (s.tree.includes(id)) return 'owned';
   const n = treeNode(id);
-  if (n?.requires && !s.tree.includes(n.requires)) return 'locked';
+  if (!n) return 'locked';
+  if (n.requires && !s.tree.includes(n.requires)) return 'locked';
   return 'available';
 }
 

@@ -37,7 +37,8 @@ export function barsDue(nowMs: number, g: Grid, lastBar: number | null, lookahea
   if (!(dur > 0)) return [];
   let first = Math.ceil((nowMs - g.originMs) / dur);
   if (lastBar !== null && lastBar + 1 > first) first = lastBar + 1;
-  if (first < 0) first = 0;
+  // 기준점이 조금 뒤(새 곡)면 ceil이 -0이 되므로 0으로 맞춘다
+  first = Math.max(0, first);
   const last = Math.floor((nowMs + lookaheadMs - g.originMs) / dur);
   const out: number[] = [];
   for (let b = first; b <= last; b++) out.push(b);

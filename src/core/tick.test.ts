@@ -42,4 +42,18 @@ describe('tick과 자동화', () => {
     expect(tick(s0, 1).songsCompleted).toBe(0);
     expect(tick(s0, 1, 99).songsCompleted).toBe(1);
   });
+  it('자동 곡 완성 뒤 같은 tick에서 매니저가 시작 음표로 다시 산다', () => {
+    // 곡 5개 완성(매니저 열림), 앨범 1장(자동 완성 열림), 선급금(곡 시작 100 ♪)
+    let s0: GameState = {
+      ...initialState(),
+      songsCompleted: 5,
+      albumsReleased: 1,
+      tree: ['t-mult1', 't-start1'],
+      autoComplete: { enabled: true, minPoints: 1 },
+    };
+    s0 = { ...s0, songEarned: songGoal(s0).mul(4) };
+    const s = tick(s0, 0.05, 99);
+    expect(s.songsCompleted).toBe(6);
+    expect(s.owned.drums).toBeGreaterThan(0);
+  });
 });

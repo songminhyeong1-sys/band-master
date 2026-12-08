@@ -7,7 +7,8 @@ import { exportCode } from '../save/code';
 import { SAVE_VERSION } from '../save/serialize';
 import { SAVE_KEY, saveGame } from '../save/storage';
 import { memoryStorage } from '../test/memoryStorage';
-import { Game } from './game';
+import { JamScheduler, LOOKAHEAD_MS, TICK_MS, type ScheduledNote } from '../audio/engine/scheduler';
+import { Game, NEW_SONG_LEAD_MS } from './game';
 
 function setup(storage = memoryStorage(), wall = 1_000_000) {
   const clock = { perf: 5000, wall };
@@ -78,16 +79,6 @@ describe('Game', () => {
     expect(game.getSnapshot().lastTap?.onBeat).toBe(true);
   });
 
-  it('setBeatOrigin: 기준점을 바꾸고 패드 기억을 지운다', () => {
-    const { game } = setup();
-    game.dispatch({ type: 'tap' });
-    expect(game.getSnapshot().state.pad.combo).toBe(1);
-    game.setBeatOrigin(7777);
-    const snap = game.getSnapshot();
-    expect(snap.beatOriginMs).toBe(7777);
-    expect(snap.state.pad).toEqual(initialPad());
-  });
-
   it('구독자에게 알리고 스냅숏을 새로 만든다', () => {
     const { game } = setup();
     let calls = 0;
@@ -142,12 +133,12 @@ describe('Game', () => {
     expect(storage.getItem(SAVE_KEY)).not.toBeNull();
   });
 
-  it('곡 완성하면 박자 기준점이 그 순간의 perfNow가 된다', () => {
+  it('곡 완성하면 박자 기준점이 그 순간의 perfNow + NEW_SONG_LEAD_MS가 된다', () => {
     const { game, clock } = setup();
     game.dispatch({ type: 'devAddNotes', amount: 1e30 });
     clock.perf = 12_345;
     game.dispatch({ type: 'completeSong' });
-    expect(game.getSnapshot().beatOriginMs).toBe(12_345);
+    expect(game.getSnapshot().beatOriginMs).toBe(12_345 + NEW_SONG_LEAD_MS);
   });
 
   it('곡 완성 시 알림이 한 번만 가고, 새 곡 스냅샷은 이미 새 기준점을 가진다', () => {
@@ -163,7 +154,7 @@ describe('Game', () => {
     game.dispatch({ type: 'completeSong' });
     const fresh = seen.filter((x) => x.index !== before);
     expect(fresh.length).toBeGreaterThan(0);
-    for (const x of fresh) expect(x.origin).toBe(12_345);
+    for (const x of fresh) expect(x.origin).toBe(12_345 + NEW_SONG_LEAD_MS);
   });
 
   it('곡이 안 바뀌면 박자 기준점도 그대로', () => {
@@ -425,7 +416,7 @@ describe('Game 자동 곡 완성', () => {
     const snap = game.getSnapshot();
     expect(snap.state.song.index).toBe(before + 1);
     expect(snap.state.songsCompleted).toBe(1);
-    expect(snap.beatOriginMs).toBe(clock.perf);
+    expect(snap.beatOriginMs).toBe(clock.perf + NEW_SONG_LEAD_MS);
     expect(snap.lastTap).toBeNull();
     expect(snap.state.pad).toEqual(initialPad());
     expect(events.filter((e) => e === 'songComplete')).toHaveLength(1);
@@ -441,7 +432,7 @@ describe('Game 자동 곡 완성', () => {
     game.step();
     const snap = game.getSnapshot();
     expect(snap.state.songsCompleted).toBeGreaterThan(0);
-    expect(snap.beatOriginMs).toBe(clock.perf);
+    expect(snap.beatOriginMs).toBe(clock.perf + NEW_SONG_LEAD_MS);
     expect(snap.lastTap).toBeNull();
     expect(events.filter((e) => e === 'songComplete')).toHaveLength(1);
   });
@@ -589,7 +580,7 @@ describe('Game 진행 동작', () => {
     const snap = game.getSnapshot();
     expect(snap.state.albumsReleased).toBe(1);
     expect(snap.state.fans.gt(0)).toBe(true);
-    expect(snap.beatOriginMs).toBe(20_000);
+    expect(snap.beatOriginMs).toBe(20_000 + NEW_SONG_LEAD_MS);
     expect(events.filter((e) => e !== 'milestone')).toEqual(['songComplete', 'albumRelease']);
     game.dispatch({ type: 'releaseAlbum' }); // 조건 미달: 아무 일 없음
     expect(events.filter((e) => e === 'albumRelease')).toHaveLength(1);
@@ -618,6 +609,16 @@ describe('Game 진행 동작', () => {
     expect(game.getSnapshot().pendingNotices).toHaveLength(2);
   });
 
+  it('devAdd songs는 이번 앨범 곡 수도 올려 앨범을 발매할 수 있게 한다', () => {
+    const { game } = setup();
+    game.dispatch({ type: 'devAdd', what: 'songs', amount: 10 });
+    const s = game.getSnapshot().state;
+    expect(s.songsCompleted).toBe(10);
+    expect(s.album.songs).toBe(10);
+    game.dispatch({ type: 'releaseAlbum' });
+    expect(game.getSnapshot().state.albumsReleased).toBe(1);
+  });
+
   it('세이브 코드를 불러올 때는 milestone을 보내지 않고 알림을 비운다', () => {
     const { game } = setup();
     const fn = vi.fn();
@@ -634,7 +635,7 @@ describe('Game 진행 동작', () => {
     game.onEvent((e) => events.push(e.type));
     clock.perf += 1000;
     game.step();
-    expect(game.getSnapshot().beatOriginMs).toBe(clock.perf);
+    expect(game.getSnapshot().beatOriginMs).toBe(clock.perf + NEW_SONG_LEAD_MS);
     expect(events).toContain('songComplete');
     expect(events).toContain('milestone'); // 곡 1 = 선곡
   });
@@ -660,5 +661,61 @@ describe('Game 진행 동작', () => {
     expect(second).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe('Game 새 곡 첫 마디', () => {
+  it('NEW_SONG_LEAD_MS는 스케줄러 tick 간격보다 길고 미리 예약 길이보다 짧다', () => {
+    expect(NEW_SONG_LEAD_MS).toBeGreaterThan(TICK_MS);
+    expect(NEW_SONG_LEAD_MS).toBeLessThan(LOOKAHEAD_MS);
+  });
+
+  it('곡이 바뀐 뒤 스케줄러가 한 tick 늦게 돌아도 새 곡의 마디 0(첫 박 음까지)을 예약한다', () => {
+    const { game, clock } = setup();
+    const starts: number[] = [];
+    const played: ScheduledNote[] = [];
+    const sched = new JamScheduler({
+      perfNow: () => clock.perf,
+      anchor: () => ({ ctxTime: clock.perf / 1000, perfMs: clock.perf, latencySec: 0 }),
+      grid: () => {
+        const s = game.getSnapshot();
+        return { originMs: s.beatOriginMs, bpm: s.state.song.bpm, meter: s.state.song.meter };
+      },
+      render: () => [{ part: 'drums', beat: 0, dur: 0.5, midi: 36, vel: 0.8, drum: true, offsetSec: 0 }],
+      play: (n) => void played.push(...n),
+      onBarStart: (bar) => void starts.push(bar),
+    });
+    sched.tick(); // 옛 곡 격자
+    game.dispatch({ type: 'devAddNotes', amount: 1e30 });
+    clock.perf = 12_345;
+    game.dispatch({ type: 'completeSong' });
+    starts.length = 0;
+    played.length = 0;
+    clock.perf += TICK_MS; // 스케줄러는 최대 한 tick 늦게 돈다
+    sched.tick();
+    expect(starts[0]).toBe(0);
+    expect(played[0]?.ctxTime).toBeCloseTo(game.getSnapshot().beatOriginMs / 1000, 9);
+  });
+
+  it('곡이 바뀐 직후(기준점 전)의 탭·step은 던지지 않고 음수 마디에 녹음하지 않는다', () => {
+    const storage = memoryStorage();
+    const s = initialState();
+    saveGame(storage, { ...s, songsCompleted: 3 }, 1_000_000); // 루퍼 열림
+    const { game, clock } = setup(storage, 1_000_000);
+    game.dispatch({ type: 'devAddNotes', amount: 1e30 });
+    clock.perf = 12_345;
+    game.dispatch({ type: 'completeSong' });
+    // 바로 누르고, 1초 가까이 이른 입력 시각(새 격자의 박 -1)도 준다
+    expect(() => game.dispatch({ type: 'tap', atMs: clock.perf - 900 })).not.toThrow();
+    expect(game.getSnapshot().state.looper.bar).toBe(0);
+    expect(() => game.dispatch({ type: 'tap' })).not.toThrow();
+    const lp = game.getSnapshot().state.looper;
+    // 두 클릭 모두 마디 0에 녹음된다(앞 클릭이 다른 마디로 갈라져 loop로 올라가지 않는다)
+    expect(lp.bar).toBe(0);
+    expect(lp.taking).toHaveLength(2);
+    expect(lp.loop).toEqual([]);
+    clock.perf += 10;
+    expect(() => game.step()).not.toThrow();
+    expect(game.getSnapshot().state.looper.bar).toBe(0);
   });
 });

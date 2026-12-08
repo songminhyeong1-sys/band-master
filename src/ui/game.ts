@@ -13,7 +13,6 @@ import { buyInstrument, buyUpgrade } from '../core/buy';
 import { looperGain, recordTap, rollLooper } from '../core/looper';
 import { D, type Decimal } from '../core/num';
 import { buyPedal, equipPedal, unequipPedal } from '../core/pedals';
-
 import { completeSong } from '../core/song';
 import { addNotes, initialPad, normalizeMinPoints, type GameState, type ManagerId } from '../core/state';
 import { tap, type TapResult } from '../core/tap';
@@ -29,6 +28,12 @@ export const LOOP_MS = 50;
 export const AUTOSAVE_MS = 30_000;
 /** 루프 사이가 이보다 길면 절전·탭 정지로 보고 오프라인 규칙으로 진행한다(브라우저의 숨은 탭 늦춤은 약 1분까지) */
 export const SLEEP_GAP_SEC = 120;
+/**
+ * 새 곡의 박자 격자(마디 0)를 이만큼 뒤에 시작한다. 스케줄러는 최대 TICK_MS(25ms) 늦게 돌고
+ * 이미 시작한 마디는 건너뛰므로, 기준점을 지금으로 잡으면 마디 0이 통째로 빠진다(약 2초 무음).
+ * 스케줄러 tick 간격보다 길고 미리 예약 길이(LOOKAHEAD_MS 250ms)보다 짧아야 한다.
+ */
+export const NEW_SONG_LEAD_MS = 120;
 
 export interface GameDeps {
   perfNow: () => number;
@@ -172,13 +177,8 @@ export class Game {
     return (ok ? atMs : now) - (this.deps.tapOffsetMs ?? 0);
   }
 
-  /** 박자 기준점을 바꾸고 패드 기억을 지운다(곡이 바뀔 때 등) */
-  setBeatOrigin(ms: number): void {
-    this.set({ beatOriginMs: ms, state: { ...this.snap.state, pad: initialPad() } });
-  }
-
   /**
-   * 상태를 바꾼다. 곡 번호가 바뀌었으면(수동·자동 곡 완성 공통) 새 곡은 1마디 1박부터:
+   * 상태를 바꾼다. 곡 번호가 바뀌었으면(수동·자동 곡 완성 공통) 새 곡은 1마디 1박부터(기준점은 NEW_SONG_LEAD_MS 뒤):
    * BPM이 바뀌므로 상태·기준점·탭 표시를 한 번의 set으로 바꾸고, 저장한 뒤 songComplete 알림을 보낸다.
    * 알림이 두 번 가면 첫 스냅샷이 새 BPM에 옛 기준점을 담기 때문이다. 곡이 바뀌었는지를 돌려준다.
    */
@@ -187,7 +187,7 @@ export class Game {
       this.set({ ...patch, state: next });
       return false;
     }
-    this.set({ ...patch, state: { ...next, pad: initialPad() }, lastTap: null, beatOriginMs: this.deps.perfNow() });
+    this.set({ ...patch, state: { ...next, pad: initialPad() }, lastTap: null, beatOriginMs: this.deps.perfNow() + NEW_SONG_LEAD_MS });
     this.save();
     this.emit({ type: 'songComplete' });
     return true;
@@ -219,8 +219,9 @@ export class Game {
         const t = this.tapTime(a.atMs);
         const r = tap(s, t, this.snap.beatOriginMs);
         if (r.result.counted) {
-          // 루퍼 녹음: 이 클릭이 닿은 박 번호와 배율(해금 전에는 recordTap이 무시)
-          const beat = nearestBeat(t, this.snap.beatOriginMs, s.song.bpm).beat;
+          // 루퍼 녹음: 이 클릭이 닿은 박 번호와 배율(해금 전에는 recordTap이 무시).
+          // 새 곡 기준점 전(박 번호 음수)의 클릭은 마디 0에 넣는다
+          const beat = Math.max(0, nearestBeat(t, this.snap.beatOriginMs, s.song.bpm).beat);
           this.set({ state: recordTap(r.state, beat, r.result.mult), lastTap: r.result, tapSeq: this.snap.tapSeq + 1 });
           this.emit({ type: 'tap', result: r.result });
         }
@@ -291,7 +292,8 @@ export class Game {
         const whole = Math.floor(n);
         if (a.what === 'cp') this.set({ state: { ...s, compositionPoints: s.compositionPoints.add(n) } });
         else if (a.what === 'fans') this.set({ state: { ...s, fans: s.fans.add(n) } });
-        else if (a.what === 'songs') this.set({ state: { ...s, songsCompleted: s.songsCompleted + whole } });
+        // 곡 수는 이번 앨범 곡 수도 함께 올린다(앨범 발매 조건을 개발용으로 바로 맞출 수 있게)
+        else if (a.what === 'songs') this.set({ state: { ...s, songsCompleted: s.songsCompleted + whole, album: { ...s.album, songs: s.album.songs + whole } } });
         else this.set({ state: { ...s, albumsReleased: s.albumsReleased + whole } });
         return;
       }
@@ -348,10 +350,10 @@ export class Game {
     if (elapsed >= AUTOSAVE_MS || elapsed < 0) this.save();
   }
 
-  /** 지금 시각이 속한 마디 번호(박자 격자 기준) */
+  /** 지금 시각이 속한 마디 번호(박자 격자 기준). 새 곡 기준점 전이면 0 */
   private currentBar(nowMs: number): number {
     const { bpm, meter } = this.snap.state.song;
-    return Math.floor((nowMs - this.snap.beatOriginMs) / beatMs(bpm) / meter);
+    return Math.max(0, Math.floor((nowMs - this.snap.beatOriginMs) / beatMs(bpm) / meter));
   }
 
   /** retryUnavailable: 세이브 코드를 불러온 직후처럼 저장소가 돌아왔을 수 있을 때 'unavailable'이어도 한 번 시도한다 */

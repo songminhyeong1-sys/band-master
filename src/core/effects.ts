@@ -61,7 +61,7 @@ export function effects(s: GameState): Effects {
   instrumentMult.bass *= ch;
   padMult *= 1 + 0.5 * equippedLevel('compressor');
   looperEff += 0.1 * equippedLevel('delay');
-  const offlineCapSec = BASE_OFFLINE_CAP_SEC * offlineHours + equippedLevel('reverb') * 3600;
+  const offlineCapSec = BASE_OFFLINE_CAP_SEC * offlineHours + equippedLevel('reverb') * BASE_OFFLINE_CAP_SEC;
   for (const id of s.upgrades) {
     const e = upgradeDef(id)?.effect;
     if (!e) continue;
