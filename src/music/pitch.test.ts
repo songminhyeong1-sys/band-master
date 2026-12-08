@@ -10,6 +10,8 @@ describe('pitch', () => {
     expect(nameOf(13)).toBe('C#');
     expect(nameOf(-2)).toBe('Bb');
     expect(() => pcOf('H')).toThrow();
+    expect(() => pcOf('constructor')).toThrow();
+    expect(() => pcOf('toString')).toThrow();
   });
   it('가장 가까운 MIDI, 같으면 낮은 쪽', () => {
     expect(nearestMidi(4, 40)).toBe(40);

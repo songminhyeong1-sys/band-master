@@ -40,5 +40,6 @@ export function parseNumeral(numeral: string, keyPc: number): Chord {
   if (!quality) throw new Error(`모르는 코드 표기: ${numeral}`);
   const shift = accidental === 'b' ? -1 : accidental === '#' ? 1 : 0;
   const root = (((keyPc + DEGREE_SEMITONES[degree.toUpperCase()] + shift) % 12) + 12) % 12;
-  return { root, tones: quality.tones, symbol: nameOf(root) + quality.tail, numeral };
+  // tones는 복사해서 준다(공유 표를 호출자가 망가뜨리지 못하게)
+  return { root, tones: [...quality.tones], symbol: nameOf(root) + quality.tail, numeral };
 }

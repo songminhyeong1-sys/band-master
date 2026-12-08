@@ -807,7 +807,7 @@ export function renderBar(spec: JamSpec, bar: number): NoteEvent[];
   - break: 드럼 = drumBreak, 베이스 = 마디 첫 박 근음 하나(dur = meter, 세기 0.6), 리듬기타 = 1단계 패턴, 키보드 = 1단계 패턴, 리드 = 없음
 - 드럼 필: 섹션 마지막 마디이고 드럼 L ≥ 4이면(break 제외) 그 마디는 drumFill.
 - 크래시: 코러스 첫 마디 첫 박, 드럼 L ≥ 3이면 crash(49) 세기 0.7 하나 더.
-- 리드: 장르 leadScale(진행 첫 코드가 소문자면 leadScaleMinor), `scaleMidis(keyPc, scale, register)`. rand = `mulberry32(hashSeed(spec.seed, 'lead', bar))`. prevMidi는 같은 프레이즈의 앞 마디가 있으면 `arrangeBar`를 그 마디로 다시 계산해 리드 마지막 음을 얻는다(재귀는 한 단계, phraseBars ≤ 2).
+- 리드: 진행 첫 코드가 대문자면 장르 leadScale을 키 근음(keyPc)에서, 소문자면 leadScaleMinor를 **그 첫 코드의 근음**에서(예: vi로 시작하는 진행은 vi 마이너 펜타 = 키의 장조 펜타와 같은 음들, i로 시작하면 키 근음) — `scaleMidis(scaleRoot, scale, register)`. rand = `mulberry32(hashSeed(spec.seed, 'lead', bar))`. prevMidi는 같은 프레이즈의 앞 마디가 있으면 `arrangeBar`를 그 마디로 다시 계산해 리드 마지막 음을 얻는다(재귀는 한 단계, phraseBars ≤ 2).
 
 **bgm.ts** — BGM 규칙(설계서 3.1~3.2)
 

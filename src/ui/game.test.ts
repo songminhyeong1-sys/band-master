@@ -149,6 +149,22 @@ describe('Game', () => {
     expect(game.getSnapshot().beatOriginMs).toBe(12_345);
   });
 
+  it('곡 완성 시 알림이 한 번만 가고, 새 곡 스냅샷은 이미 새 기준점을 가진다', () => {
+    const { game, clock } = setup();
+    game.dispatch({ type: 'devAddNotes', amount: 1e30 });
+    clock.perf = 12_345;
+    const seen: { index: number; origin: number }[] = [];
+    game.subscribe(() => {
+      const s = game.getSnapshot();
+      seen.push({ index: s.state.song.index, origin: s.beatOriginMs });
+    });
+    const before = game.getSnapshot().state.song.index;
+    game.dispatch({ type: 'completeSong' });
+    const fresh = seen.filter((x) => x.index !== before);
+    expect(fresh.length).toBeGreaterThan(0);
+    for (const x of fresh) expect(x.origin).toBe(12_345);
+  });
+
   it('곡이 안 바뀌면 박자 기준점도 그대로', () => {
     const { game, clock } = setup();
     clock.perf = 9000;

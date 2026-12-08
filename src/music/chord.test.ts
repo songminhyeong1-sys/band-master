@@ -27,3 +27,11 @@ describe('parseNumeral (E 장조 = 4)', () => {
     expect(() => parseNumeral('V13b9', 4)).toThrow();
   });
 });
+
+describe('parseNumeral 불변성', () => {
+  it('결과의 tones를 바꿔도 이후 코드는 영향받지 않는다', () => {
+    const a = parseNumeral('I', 0);
+    try { (a.tones as number[])[1] = 99; } catch { /* 동결된 경우 무시 */ }
+    expect(parseNumeral('I', 0).tones).toEqual([0, 4, 7]);
+  });
+});

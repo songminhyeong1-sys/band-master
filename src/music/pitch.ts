@@ -10,7 +10,8 @@ const NAME_TO_PC: Record<string, number> = {
 
 /** 'C', 'C#', 'Db', … 'B' → 0~11. 모르는 이름은 Error */
 export function pcOf(name: string): number {
-  const pc = NAME_TO_PC[name];
+  // 'constructor' 같은 프로토타입 속성 이름은 거른다
+  const pc = Object.hasOwn(NAME_TO_PC, name) ? NAME_TO_PC[name] : undefined;
   if (pc === undefined) throw new Error(`모르는 음 이름: ${name}`);
   return pc;
 }

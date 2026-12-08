@@ -138,9 +138,9 @@ export class Game {
       case 'completeSong': {
         const next = completeSong(s);
         if (next === s) return;
-        this.set({ state: next, lastTap: null });
         // 곡이 실제로 바뀌었을 때만: 새 곡은 1마디 1박부터(BPM이 바뀌므로 기준점을 다시 잡는다)
-        this.setBeatOrigin(this.deps.perfNow());
+        // 알림이 두 번 가면 첫 스냅샷이 새 BPM에 옛 기준점을 담으므로 한 번에 바꾼다
+        this.set({ state: { ...next, pad: initialPad() }, lastTap: null, beatOriginMs: this.deps.perfNow() });
         this.save();
         return;
       }

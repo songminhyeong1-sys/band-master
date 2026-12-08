@@ -141,7 +141,7 @@ export function songMusic(index: number, genre: GenreId, mastery: number): SongM
   const def = GENRES[genre];
   const rng = mulberry32(hashSeed('song', index, genre));
   const keyPc = pcOf(def.keys[Math.floor(rng() * def.keys.length)]);
-  const candidates = def.progressions.filter((p) => p.tier <= mastery);
+  const candidates = def.progressions.filter((p) => p.tier <= Math.max(0, mastery));
   const progression = candidates[Math.floor(rng() * candidates.length)];
   return { genre, keyPc, progression };
 }

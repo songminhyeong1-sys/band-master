@@ -22,4 +22,9 @@ describe('rng', () => {
     expect(Number.isInteger(hashSeed('x'))).toBe(true);
     expect(hashSeed('x')).toBeGreaterThanOrEqual(0);
   });
+  it('hashSeed는 인자 경계를 구분한다', () => {
+    expect(hashSeed('a', 'b')).not.toBe(hashSeed('asb'));
+    expect(hashSeed('a', 'b')).not.toBe(hashSeed('ab'));
+    expect(hashSeed('a', 'b')).not.toBe(hashSeed('asb')); // 구분 문자를 흉내 낸 입력
+  });
 });

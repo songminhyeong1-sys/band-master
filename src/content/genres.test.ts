@@ -42,4 +42,9 @@ describe('songMusic', () => {
     const allowed = GENRES.rock.keys.map(pcOf);
     for (let i = 0; i < 50; i++) expect(allowed).toContain(songMusic(i, 'rock', 0).keyPc);
   });
+  it('songMusic은 음수 숙련도도 0으로 취급한다', () => {
+    const m = songMusic(0, 'rock', -1);
+    expect(m.progression).toBeDefined();
+    expect(m.progression.tier).toBe(0);
+  });
 });

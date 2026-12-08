@@ -14,10 +14,12 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-/** 문자열·숫자를 FNV-1a 32비트로 섞은 부호 없는 정수(같은 입력 → 같은 값) */
+/** 문자열·숫자를 FNV-1a 32비트로 섞은 부호 없는 정수(같은 입력 → 같은 값). 각 인자에 길이를 붙여 경계를 구분한다 */
 export function hashSeed(...parts: (number | string)[]): number {
   let h = 0x811c9dc5;
-  const text = parts.map((p) => (typeof p === 'number' ? `n${p}` : `s${p}`)).join('');
+  const text = parts
+    .map((p) => (typeof p === 'number' ? `n${String(p).length}:${p}` : `s${p.length}:${p}`))
+    .join('');
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
