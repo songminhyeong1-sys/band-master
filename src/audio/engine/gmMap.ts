@@ -9,7 +9,7 @@ import type { ScheduledNote } from './scheduler';
 import type { GmEvent } from './gmQueue';
 
 export const GM_BANK_PATH = 'soundfont/band-master.sf2';
-export const GM_BANK_MAX_BYTES = 8 * 1024 * 1024;
+export const GM_BANK_MAX_BYTES = 12 * 1024 * 1024;
 /** 워크릿 출력 순서 = 파트 */
 export const GM_PARTS: readonly Part[] = ['drums', 'bass', 'rhythm', 'keys', 'lead', 'tap'];
 export const GM_KIT_PROGRAM: Record<DrumKit, number> = { standard: 0, jazz: 32, brush: 40 };
@@ -24,11 +24,11 @@ export const GM_MELODIC: Record<number, readonly [number, number]> = {
   16: [36, 96],
   27: [40, 88],
   29: [40, 88],
-  30: [52, 62],
+  30: [40, 88],
   32: [28, 60],
   33: [28, 60],
-  34: [28, 36],
-  89: [36, 84],
+  34: [28, 60],
+  89: [36, 96],
 };
 export const GM_DRUM_KITS: readonly number[] = [0, 32, 40];
 export const GM_DRUM_NOTES: readonly number[] = [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 53];

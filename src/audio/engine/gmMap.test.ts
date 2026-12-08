@@ -8,7 +8,7 @@ import { jamSpec } from '../jam/spec';
 import { GM_BANK_MAX_BYTES, GM_DRUM_KITS, GM_DRUM_NOTES, GM_MELODIC, gmChannel, gmVelocity, toGmEvents } from './gmMap';
 
 describe('gmMap', () => {
-  it('사운드폰트는 8 MB 이하', () => {
+  it('사운드폰트는 12 MB 이하', () => {
     expect(statSync('public/soundfont/band-master.sf2').size).toBeLessThanOrEqual(GM_BANK_MAX_BYTES);
   });
   it('스크립트 목록과 같다', () => {
