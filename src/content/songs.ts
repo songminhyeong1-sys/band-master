@@ -3,7 +3,7 @@
  */
 
 /** 첫 곡을 완성하려면 이번 곡에서 벌어야 하는 음표. Task 16에서 시뮬레이터로 조정한다 */
-export const FIRST_SONG_GOAL = 1e9;
+export const FIRST_SONG_GOAL = 1e10;
 
 /** 정박 판정 창(±ms) 기본값 */
 export const BASE_BEAT_WINDOW_MS = 80;
