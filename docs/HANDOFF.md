@@ -4,20 +4,32 @@
 
 ## 1. 지금 상태
 
-- 설계서 작성 완료, 사용자 검토 대기: `docs/superpowers/specs/2026-12-08-band-master-design.md`
-- 코드 없음. GitHub 저장소 아직 없음(사용자가 웹에서 공개 저장소 `band-master`를 README·.gitignore·License 없이 만든 뒤 `git remote add origin` + push)
+- 계획 1(핵심 루프) 완료: 박자 패드·악기 5종·업그레이드 15개·곡 완성·저장/백업/세이브 코드·오프라인(1시간)·화면·개발 도구·첫 곡 시뮬레이터
+- 브랜치 `feat/plan1` (main 병합 전)
+- 세이브 보호: 새 버전 세이브 보호·읽을 수 없는 세이브 보관·저장 실패 안내
+- 결정 기록 `docs/decisions.md`
+- 소리 없음(계획 2)
+- 첫 곡 시뮬레이터: 계속 플레이 기준 84.5분, `FIRST_SONG_GOAL = 1e10`
+- 설계서 `docs/superpowers/specs/2026-12-08-band-master-design.md`, 계획 `docs/superpowers/plans/`
 
 ## 2. 다음 할 일
 
-1. 사용자 설계서 검토·승인
-2. 구현 계획 작성(`docs/superpowers/plans/`)
-3. 계획 실행
+1. 계획 2(배경 잼) 작성·실행
+2. 계획 3(진행 시스템)
+3. 계획 4(나머지 장르 + 밸런스)
+4. 사용자 플레이·청취 후 수정 목록 반영
+5. GitHub 공개 저장소 만들기(사용자) → remote 연결·push → Settings → Pages → Source "GitHub Actions"
 
 ## 3. 미룬 메모
 
 - 자동 세이브 동기화(GitHub Gist 등)는 v1 뒤 후보
+- 탭 두 개 동시 실행 시 마지막 저장이 이김(결정 기록 7)
+- 새 버전 세이브가 있으면 세이브 코드 가져오기도 그 세이브를 덮어쓰지 않음(새 버전 게임에서 새로 고침이 해결책)
+- UI 접근성(탭 화살표 키 이동·aria-controls) 미구현
 
 ## 4. 다른 PC에서 시작하는 법
 
-1. `git clone https://github.com/songminhyeong1-sys/band-master C:\dev\band-master` (저장소를 만든 뒤)
-2. 이 파일과 설계서를 읽고 이어 간다
+1. `git clone https://github.com/songminhyeong1-sys/band-master C:\dev\band-master`
+2. `npm install`
+3. `npx vitest run`으로 확인 → `npm run dev`
+4. 이 파일과 설계서를 읽고 이어 간다

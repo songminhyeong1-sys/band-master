@@ -7,7 +7,22 @@
 ## 문서
 
 - 설계서: `docs/superpowers/specs/2026-12-08-band-master-design.md`
-- 구현 계획: `docs/superpowers/plans/` (작성 예정)
+- 구현 계획: `docs/superpowers/plans/`
+- 결정 기록: docs/decisions.md (Claude가 정한 것 — 사용자 검토용)
+- v2 로드맵: 설계서 7장
+
+## 명령
+
+- `npm run dev` — 개발 서버(http://localhost:5173/band-master/), 개발 도구(시간 ×10·×100, 음표 지급)가 보인다
+- `npx vitest run` — 전체 테스트(밸런스 시뮬레이터 포함)
+- `npm run sim` — 시뮬레이터만, 결과 숫자를 출력
+- `npm run build` — 타입 검사 + 배포 빌드(`dist/`)
+- 커밋 전에 `npx vitest run`과 `npm run build`가 모두 통과해야 한다
+- 타입 검사는 `npm run build` 또는 `npx tsc --noEmit`. `tsc -b`는 쓰지 않는다(소스 옆에 .js를 만든다)
+
+## 코드 지도
+
+`src/content`(숫자 표) → `src/core`(순수 게임 로직: 상태·생산·구매·패드·tick·곡 완성) → `src/save`(직렬화·저장소·세이브 코드·오프라인) → `src/ui`(`game.ts` 루프·행동, React 화면) · `src/sim`(가상 플레이어, 분량 테스트). 각 파일 맨 위 한국어 주석이 설명서다.
 
 ## 규칙
 
