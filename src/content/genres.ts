@@ -1,5 +1,5 @@
 /**
- * 장르 데이터(락·블루스): 템포·스윙·키·코드 진행·곡 형식·악기 프로그램.
+ * 장르 데이터(락·블루스·펑크·메탈·재즈): 템포·스윙·키·코드 진행·곡 형식·악기 프로그램.
  * 숫자는 초기값이다. 진행은 로마 숫자(src/music/chord.ts).
  */
 import { hashSeed, mulberry32 } from '../core/rng';
@@ -7,7 +7,7 @@ import { pcOf } from '../music/pitch';
 import type { ScaleId } from '../music/scale';
 import type { InstrumentId } from './instruments';
 
-export type GenreId = 'rock' | 'blues';
+export type GenreId = 'rock' | 'blues' | 'funk' | 'metal' | 'jazz';
 export type Tier = 0 | 1 | 3 | 6;
 
 export interface ProgressionDef {
@@ -48,6 +48,15 @@ export interface GenreDef {
 /** 한 마디에 코드 하나씩인 진행을 만든다 */
 const one = (...numerals: string[]): (readonly string[])[] => numerals.map((n) => [n]);
 
+/** 락·메탈이 같이 쓰는 형식 */
+const ROCK_FORM: readonly SectionDef[] = [
+  { kind: 'verse', bars: 8 },
+  { kind: 'chorus', bars: 8 },
+  { kind: 'verse', bars: 8 },
+  { kind: 'chorus', bars: 8 },
+  { kind: 'break', bars: 4 },
+];
+
 export const GENRES: Record<GenreId, GenreDef> = {
   rock: {
     id: 'rock',
@@ -65,13 +74,7 @@ export const GENRES: Record<GenreId, GenreDef> = {
       { id: 'rock-minor', tier: 6, bars: one('i', 'bVI', 'bIII', 'bVII') },
       { id: 'rock-borrowed', tier: 6, bars: one('I', 'IV', 'iv', 'I') },
     ],
-    form: [
-      { kind: 'verse', bars: 8 },
-      { kind: 'chorus', bars: 8 },
-      { kind: 'verse', bars: 8 },
-      { kind: 'chorus', bars: 8 },
-      { kind: 'break', bars: 4 },
-    ],
+    form: ROCK_FORM,
     leadScale: 'majorPent',
     leadScaleMinor: 'minorPent',
     kit: 'standard',
@@ -126,9 +129,97 @@ export const GENRES: Record<GenreId, GenreDef> = {
     programs: { bass: 33, rhythm: 27, keys: 0, lead: 29 },
     gain: 1,
   },
+  funk: {
+    id: 'funk',
+    name: '펑크',
+    bpm: [95, 115],
+    swing: 0,
+    keys: ['E', 'A', 'D', 'G', 'C'],
+    progressions: [
+      { id: 'funk-minor-vamp', tier: 0, bars: one('i7', 'i7', 'i7', 'i7') },
+      { id: 'funk-dom-vamp', tier: 0, bars: one('I9', 'I9', 'I9', 'I9') },
+      { id: 'funk-dorian', tier: 1, bars: one('i7', 'IV9', 'i7', 'IV9') },
+      { id: 'funk-two', tier: 1, bars: one('I9', 'I9', 'IV9', 'IV9') },
+      { id: 'funk-move', tier: 3, bars: one('i7', 'i7', 'bVII9', 'IV9') },
+      { id: 'funk-mixo', tier: 3, bars: one('I9', 'bVII9', 'I9', 'bVII9') },
+      { id: 'funk-ext', tier: 6, bars: one('i9', 'IV9', 'i9', 'bVII9') },
+      { id: 'funk-turn', tier: 6, bars: one('I9', 'IV9', 'bVII9', 'IV9') },
+    ],
+    form: [
+      { kind: 'verse', bars: 8 },
+      { kind: 'chorus', bars: 8 },
+      { kind: 'verse', bars: 8 },
+      { kind: 'chorus', bars: 8 },
+      { kind: 'break', bars: 4 },
+    ],
+    leadScale: 'mixolydian',
+    leadScaleMinor: 'dorian',
+    kit: 'standard',
+    programs: { bass: 33, rhythm: 27, keys: 4, lead: 27 },
+    gain: 1,
+  },
+  metal: {
+    id: 'metal',
+    name: '메탈',
+    bpm: [110, 140],
+    swing: 0,
+    keys: ['E', 'D', 'A', 'B', 'C'],
+    progressions: [
+      { id: 'metal-aeolian', tier: 0, bars: one('i', 'bVI', 'bVII', 'i') },
+      { id: 'metal-gallop', tier: 0, bars: one('i', 'i', 'bVI', 'bVII') },
+      { id: 'metal-phrygian', tier: 1, bars: one('i', 'bII', 'i', 'bII') },
+      { id: 'metal-descend', tier: 1, bars: one('i', 'bVII', 'bVI', 'V') },
+      { id: 'metal-chromatic', tier: 3, bars: one('i', 'bII', 'bIII', 'bII') },
+      { id: 'metal-power', tier: 3, bars: one('i', 'bIII', 'bVII', 'bVI') },
+      { id: 'metal-harmonic', tier: 6, bars: one('i', 'bVI', 'iv', 'V') },
+      { id: 'metal-dim', tier: 6, bars: one('i', 'ii°', 'bVI', 'V') },
+    ],
+    form: ROCK_FORM,
+    leadScale: 'minor',
+    leadScaleMinor: 'minor',
+    kit: 'standard',
+    programs: { bass: 34, rhythm: 30, keys: 89, lead: 30 },
+    gain: 0.85,
+  },
+  jazz: {
+    id: 'jazz',
+    name: '재즈',
+    bpm: [100, 140],
+    swing: 1 / 3,
+    keys: ['C', 'F', 'Bb', 'Eb', 'G'],
+    progressions: [
+      { id: 'jazz-251', tier: 0, bars: one('ii7', 'V7', 'Imaj7', 'Imaj7') },
+      { id: 'jazz-1625', tier: 0, bars: one('Imaj7', 'vi7', 'ii7', 'V7') },
+      { id: 'jazz-minor', tier: 1, bars: one('i7', 'i7', 'iiø7', 'V7') },
+      { id: 'jazz-turn', tier: 1, bars: one('ii7', 'V7', 'Imaj7', 'VI7') },
+      { id: 'jazz-rhythm', tier: 3, bars: one('Imaj7', 'VI7', 'ii7', 'V7', 'iii7', 'VI7', 'ii7', 'V7') },
+      { id: 'jazz-dim', tier: 3, bars: one('Imaj7', '#i°7', 'ii7', 'V7') },
+      {
+        id: 'jazz-blues',
+        tier: 6,
+        bars: [
+          ['I7'], ['IV7'], ['I7'], ['v7', 'I7'],
+          ['IV7'], ['#iv°7'], ['I7'], ['VI7'],
+          ['ii7'], ['V7'], ['I7', 'VI7'], ['ii7', 'V7'],
+        ],
+      },
+      { id: 'jazz-backdoor', tier: 6, bars: one('Imaj7', 'IV7', 'iv7', 'bVII7') },
+    ],
+    form: [
+      { kind: 'verse', bars: 12 },
+      { kind: 'chorus', bars: 12 },
+      { kind: 'verse', bars: 12 },
+      { kind: 'chorus', bars: 12 },
+    ],
+    leadScale: 'major',
+    leadScaleMinor: 'dorian',
+    kit: 'jazz',
+    programs: { bass: 32, rhythm: 27, keys: 0, lead: 4 },
+    gain: 1,
+  },
 };
 
-export const GENRE_IDS: readonly GenreId[] = ['rock', 'blues'];
+export const GENRE_IDS: readonly GenreId[] = ['rock', 'blues', 'funk', 'metal', 'jazz'];
 
 export interface SongMusic {
   genre: GenreId;

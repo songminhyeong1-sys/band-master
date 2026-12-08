@@ -57,6 +57,21 @@ describe('voice', () => {
   });
 });
 
+describe('upper 보이싱', () => {
+  it('I9(E, 60) → 3음·7음·9음', () => {
+    expect(voice(parseNumeral('I9', 4), 'upper', 60)).toEqual([68, 74, 78]);
+  });
+  it('i7(E, 60) → 9음이 없으면 옥타브', () => {
+    expect(voice(parseNumeral('i7', 4), 'upper', 60)).toEqual([67, 74, 76]);
+  });
+  it('7음이 없으면 tones[2], 파워코드도 NaN 없이', () => {
+    expect(voice(E, 'upper', 60)).toEqual([68, 71, 76]);
+    const v = voice(parseNumeral('I5', 4), 'upper', 60);
+    expect(v.every(Number.isFinite)).toBe(true);
+    expect(v).toEqual([71, 76]);
+  });
+});
+
 describe('compEvents / arpEvents', () => {
   it('코드를 한꺼번에', () => {
     const ev = compEvents({ kind: 'comp', steps: 4, hits: 'X-x.', voicing: 'triad', register: 52 }, 'rhythm', at(), 4);

@@ -1,6 +1,6 @@
 /** 개발 빌드에서만 보이는 도구: 시간 빨리 감기, 음표·작곡 포인트·팬·곡 수·앨범 수 지급 */
 import { D, formatNum } from '../core/num';
-import type { GenreId } from '../content/genres';
+import { GENRES, GENRE_IDS, type GenreId } from '../content/genres';
 import { useAudio } from './AudioContext';
 import { useGame } from './GameContext';
 
@@ -47,8 +47,11 @@ export function DevPanel() {
             잼 장르:{' '}
             <select defaultValue="" onChange={(e) => audio.setDevGenre((e.target.value || null) as GenreId | null)}>
               <option value="">게임대로</option>
-              <option value="rock">락</option>
-              <option value="blues">블루스</option>
+              {GENRE_IDS.map((g) => (
+                <option key={g} value={g}>
+                  {GENRES[g].name}
+                </option>
+              ))}
             </select>
           </label>
         </div>

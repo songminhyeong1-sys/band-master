@@ -12,7 +12,7 @@ export const DRUM_NOTE: Record<DrumLane, number> = {
 };
 export interface DrumPattern { steps: number; lanes: Partial<Record<DrumLane, string>> }
 export interface BassPattern { steps: number; line: string; register: number }
-export type Voicing = 'power' | 'triad' | 'seventh' | 'shell';
+export type Voicing = 'power' | 'triad' | 'seventh' | 'shell' | 'upper';
 export interface CompPattern { kind: 'comp'; steps: number; hits: string; voicing: Voicing; register: number }
 export interface ArpPattern { kind: 'arp'; steps: number; notes: string; register: number }
 export type KeysPattern = CompPattern | ArpPattern;
@@ -98,6 +98,13 @@ export function voice(chord: Chord, voicing: Voicing, register: number): number[
       // 7음이 없으면 t[2], 그것도 없으면(파워코드) 5음. 겹치는 음은 하나로
       const seventh = t.find((x) => x === 10 || x === 11) ?? t[2] ?? 7;
       notes = [...new Set([r, r + t[1], r + seventh])];
+      break;
+    }
+    case 'upper': {
+      // 근음 없이 3음·7음·9음(펑크 컴핑). 7음이 없으면 t[2](파워코드면 5음), 9음(14)이 없으면 옥타브. 겹치는 음은 하나로
+      const seventh = t.find((x) => x === 10 || x === 11) ?? t[2] ?? 7;
+      const top = t.includes(14) ? 14 : 12;
+      notes = [...new Set([r + t[1], r + seventh, r + top])];
       break;
     }
   }

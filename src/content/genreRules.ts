@@ -2,9 +2,11 @@
  * 장르 5개의 규칙 표: 해금 조건·곡 목표 배율·작곡 포인트 배율·강해지는 악기.
  * 숫자는 첫 값이고 계획 4의 시뮬레이터로 조정한다.
  */
+import type { GenreId } from './genres';
 import type { InstrumentId } from './instruments';
 
-export type GameGenreId = 'rock' | 'blues' | 'funk' | 'metal' | 'jazz';
+/** 게임 장르 = 음악 장르(다섯 장르 모두 음악이 있다) */
+export type GameGenreId = GenreId;
 export const GAME_GENRE_IDS: readonly GameGenreId[] = ['rock', 'blues', 'funk', 'metal', 'jazz'];
 
 export interface GenreRule {

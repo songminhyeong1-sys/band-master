@@ -33,4 +33,8 @@ export interface GenrePatterns {
 export const PATTERNS: Record<GenreId, GenrePatterns> = {
   rock: ROCK_PATTERNS,
   blues: BLUES_PATTERNS,
+  // 임시: 다음 커밋(펑크·메탈·재즈 패턴)에서 각 장르 표로 바꾼다
+  funk: ROCK_PATTERNS,
+  metal: ROCK_PATTERNS,
+  jazz: ROCK_PATTERNS,
 };

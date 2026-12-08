@@ -2,8 +2,8 @@
  * 곡 완성(프레스티지 곡 층): 목표, 작곡 포인트, 초기화, 곡 기록.
  */
 import { ALBUM_GOAL_GROWTH, HISTORY_MAX, SONG_GOAL_GROWTH } from '../content/balance';
-import { GENRE_RULES, type GameGenreId } from '../content/genreRules';
-import { GENRES, songMusic, type GenreId, type SongMusic } from '../content/genres';
+import { GENRE_RULES } from '../content/genreRules';
+import { songMusic, type SongMusic } from '../content/genres';
 import { FIRST_SONG_GOAL } from '../content/songs';
 import { D, Decimal } from './num';
 import { resetScope, startNewSong, type PrestigeLayer } from './prestige';
@@ -26,14 +26,9 @@ export function songPoints(s: GameState): Decimal {
   return Decimal.max(1, s.songEarned.div(songGoal(s)).sqrt().mul(GENRE_RULES[s.genre].pointMult).floor());
 }
 
-/** 게임 장르 → 음악 장르. 음악이 아직 없는 게임 장르(펑크·메탈·재즈)는 락으로 대신한다 */
-export function musicGenreOf(g: GameGenreId): GenreId {
-  return Object.hasOwn(GENRES, g) ? (g as GenreId) : 'rock';
-}
-
 /** 지금 곡의 음악(키·진행). 곡 기록과 소리가 같은 규칙을 쓴다 */
 export function songMusicOf(s: GameState): SongMusic {
-  return songMusic(s.song.index, musicGenreOf(s.genre), s.mastery[s.genre]);
+  return songMusic(s.song.index, s.genre, s.mastery[s.genre]);
 }
 
 export const SONG_LAYER: PrestigeLayer<Decimal> = {
