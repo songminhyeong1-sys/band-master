@@ -1,0 +1,196 @@
+/**
+ * Game: 게임 하나의 실행 상태. 50ms 루프로 tick, 30초마다·탭을 떠날 때 저장,
+ * 화면 행동(dispatch)을 core 함수로 옮긴다. React는 subscribe/getSnapshot으로 읽는다.
+ * 시계는 밖에서 받는다(perfNow = 박자 판정용, wallNow = 저장 시각용) — 테스트에서 가짜 시계를 넣는다.
+ */
+import type { InstrumentId } from '../content/instruments';
+import { buyInstrument, buyUpgrade } from '../core/buy';
+import { D, type Decimal } from '../core/num';
+import { completeSong } from '../core/song';
+import { addNotes, initialPad, type GameState } from '../core/state';
+import { tap, type TapResult } from '../core/tap';
+import { tick } from '../core/tick';
+import { exportCode, importCode } from '../save/code';
+import { applyOffline } from '../save/offline';
+import { SaveError } from '../save/serialize';
+import { loadGame, saveGame, type LoadSource } from '../save/storage';
+
+export const LOOP_MS = 50;
+export const AUTOSAVE_MS = 30_000;
+
+export interface GameDeps {
+  perfNow: () => number;
+  wallNow: () => number;
+  storage: Storage;
+}
+
+export interface OfflineReport {
+  seconds: number;
+  gained: Decimal;
+}
+
+export interface Snapshot {
+  state: GameState;
+  /** 박 번호 0의 시각(perfNow 기준) */
+  beatOriginMs: number;
+  lastTap: TapResult | null;
+  /** 센 클릭 수(화면 효과를 다시 틀 때 씀) */
+  tapSeq: number;
+  offline: OfflineReport | null;
+  loadSource: LoadSource;
+  importError: string | null;
+  speed: number;
+}
+
+export type Action =
+  | { type: 'tap' }
+  | { type: 'buyInstrument'; id: InstrumentId }
+  | { type: 'buyUpgrade'; id: string }
+  | { type: 'completeSong' }
+  | { type: 'importCode'; code: string }
+  | { type: 'dismissOffline' }
+  | { type: 'devAddNotes'; amount: number }
+  | { type: 'devSpeed'; speed: number };
+
+export class Game {
+  private readonly deps: GameDeps;
+  private snap: Snapshot;
+  private readonly listeners = new Set<() => void>();
+  private lastPerf: number;
+  private lastSaveWall: number;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  /** 더 새 버전 세이브이거나 저장소를 못 쓸 때 저장을 멈춘다(세이브 코드를 불러오면 풀림) */
+  private saveBlocked: boolean;
+
+  constructor(deps: GameDeps) {
+    this.deps = deps;
+    const loaded = loadGame(deps.storage);
+    let state = loaded.state;
+    let offline: OfflineReport | null = null;
+    if (loaded.savedAt !== null) {
+      const r = applyOffline(state, (deps.wallNow() - loaded.savedAt) / 1000);
+      state = r.state;
+      if (r.appliedSec > 0) offline = { seconds: r.appliedSec, gained: r.gained };
+    }
+    this.saveBlocked = loaded.source === 'newer' || loaded.source === 'unavailable';
+    this.lastPerf = deps.perfNow();
+    this.lastSaveWall = deps.wallNow();
+    this.snap = {
+      state,
+      beatOriginMs: this.lastPerf,
+      lastTap: null,
+      tapSeq: 0,
+      offline,
+      loadSource: loaded.source,
+      importError: null,
+      speed: 1,
+    };
+  }
+
+  getSnapshot = (): Snapshot => this.snap;
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  };
+
+  perfNow(): number {
+    return this.deps.perfNow();
+  }
+
+  private set(patch: Partial<Snapshot>): void {
+    this.snap = { ...this.snap, ...patch };
+    for (const fn of this.listeners) fn();
+  }
+
+  dispatch(a: Action): void {
+    const s = this.snap.state;
+    switch (a.type) {
+      case 'tap': {
+        const r = tap(s, this.deps.perfNow(), this.snap.beatOriginMs);
+        if (r.result.counted) this.set({ state: r.state, lastTap: r.result, tapSeq: this.snap.tapSeq + 1 });
+        return;
+      }
+      case 'buyInstrument':
+        this.set({ state: buyInstrument(s, a.id) });
+        return;
+      case 'buyUpgrade':
+        this.set({ state: buyUpgrade(s, a.id) });
+        return;
+      case 'completeSong': {
+        const next = completeSong(s);
+        if (next === s) return;
+        this.set({ state: next, lastTap: null });
+        this.save();
+        return;
+      }
+      case 'importCode':
+        try {
+          const r = importCode(a.code);
+          this.set({ state: { ...r.state, pad: initialPad() }, importError: null, offline: null });
+          this.saveBlocked = false;
+          this.save();
+        } catch (e) {
+          this.set({ importError: e instanceof SaveError ? e.message : '세이브 코드를 읽지 못했습니다' });
+        }
+        return;
+      case 'dismissOffline':
+        this.set({ offline: null });
+        return;
+      case 'devAddNotes':
+        this.set({ state: addNotes(s, D(a.amount)) });
+        return;
+      case 'devSpeed':
+        this.set({ speed: a.speed });
+        return;
+    }
+  }
+
+  /** 루프 한 번: 흐른 시간만큼 진행, 30초가 지났으면 저장 */
+  step(): void {
+    const now = this.deps.perfNow();
+    const dt = ((now - this.lastPerf) / 1000) * this.snap.speed;
+    this.lastPerf = now;
+    const next = tick(this.snap.state, dt);
+    if (next !== this.snap.state) this.set({ state: next });
+    // 벽시계가 뒤로 갔을 때도(elapsed < 0) 저장해 기준 시각을 다시 잡는다
+    const elapsed = this.deps.wallNow() - this.lastSaveWall;
+    if (elapsed >= AUTOSAVE_MS || elapsed < 0) this.save();
+  }
+
+  save(): void {
+    if (this.saveBlocked) return;
+    // 저장소가 꽉 찼거나 막혀 false가 돼도 다음 저장 때 다시 시도한다
+    saveGame(this.deps.storage, this.snap.state, this.deps.wallNow());
+    this.lastSaveWall = this.deps.wallNow();
+  }
+
+  exportCode(): string {
+    return exportCode(this.snap.state, this.deps.wallNow());
+  }
+
+  start(): void {
+    if (this.timer !== null) return;
+    this.lastPerf = this.deps.perfNow();
+    this.timer = setInterval(() => this.step(), LOOP_MS);
+    document.addEventListener('visibilitychange', this.onHide);
+    window.addEventListener('pagehide', this.onPageHide);
+  }
+
+  stop(): void {
+    if (this.timer !== null) clearInterval(this.timer);
+    this.timer = null;
+    document.removeEventListener('visibilitychange', this.onHide);
+    window.removeEventListener('pagehide', this.onPageHide);
+  }
+
+  private onHide = (): void => {
+    if (document.visibilityState === 'hidden') this.save();
+  };
+
+  private onPageHide = (): void => {
+    this.save();
+  };
+}
