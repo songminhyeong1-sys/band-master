@@ -1,0 +1,55 @@
+/** 설정: 세이브 코드(두 PC 사이 옮기기)와 통계 */
+import { useState } from 'react';
+import { formatNum } from '../core/num';
+import { formatDuration } from './format';
+import { useGame } from './GameContext';
+
+export function SettingsPanel() {
+  const { game, snap } = useGame();
+  const [code, setCode] = useState('');
+  const [paste, setPaste] = useState('');
+  const s = snap.state;
+
+  const onImport = () => {
+    if (!paste.trim()) return;
+    if (!window.confirm('지금 진행을 이 세이브 코드의 진행으로 바꿉니다. 계속할까요?')) return;
+    game.dispatch({ type: 'importCode', code: paste });
+  };
+
+  return (
+    <section className="settings">
+      <h2>세이브 코드</h2>
+      <p className="hint">회사·집 PC 사이에 진행을 옮길 때 씁니다. 코드를 만들어 복사한 뒤, 다른 PC에서 붙여넣고 불러오세요.</p>
+      <button type="button" onClick={() => setCode(game.exportCode())}>
+        세이브 코드 만들기
+      </button>
+      {code && (
+        <div className="code-box">
+          <textarea readOnly value={code} aria-label="내 세이브 코드" rows={3} onFocus={(e) => e.currentTarget.select()} />
+          <button type="button" onClick={() => void navigator.clipboard?.writeText(code)}>
+            복사
+          </button>
+        </div>
+      )}
+      <textarea value={paste} onChange={(e) => setPaste(e.target.value)} aria-label="세이브 코드 붙여넣기" rows={3} placeholder="BM1.…" />
+      <button type="button" onClick={onImport}>
+        불러오기
+      </button>
+      {snap.importError && (
+        <p role="alert" className="error">
+          {snap.importError}
+        </p>
+      )}
+
+      <h2>통계</h2>
+      <dl className="stats">
+        <dt>지금까지 번 음표</dt>
+        <dd>{formatNum(s.totalEarned)}</dd>
+        <dt>완성한 곡</dt>
+        <dd>{s.songsCompleted}</dd>
+        <dt>게임 시간</dt>
+        <dd>{formatDuration(s.playTimeSec)}</dd>
+      </dl>
+    </section>
+  );
+}

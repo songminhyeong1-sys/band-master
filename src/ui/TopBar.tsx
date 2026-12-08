@@ -1,0 +1,29 @@
+/** 위쪽 자원 표시: 음표·초당 생산, 곡을 하나라도 완성했으면 작곡 포인트 */
+import { formatNum } from '../core/num';
+import { totalRate } from '../core/production';
+import { useGame } from './GameContext';
+
+export function TopBar() {
+  const { snap } = useGame();
+  const s = snap.state;
+  return (
+    <header className="topbar">
+      <h1 className="title">Band Master</h1>
+      <div className="res">
+        <span className="res-label">♪ 음표</span>
+        <span className="res-value" aria-label="음표">
+          {formatNum(s.notes)}
+        </span>
+        <span className="res-rate">초당 {formatNum(totalRate(s))}</span>
+      </div>
+      {s.songsCompleted > 0 && (
+        <div className="res">
+          <span className="res-label">작곡 포인트</span>
+          <span className="res-value" aria-label="작곡 포인트">
+            {formatNum(s.compositionPoints)}
+          </span>
+        </div>
+      )}
+    </header>
+  );
+}

@@ -1,8 +1,21 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { App } from './ui/App';
+import { Game } from './ui/game';
+import { GameProvider } from './ui/GameContext';
+import './styles.css';
+
+const game = new Game({
+  perfNow: () => performance.now(),
+  wallNow: () => Date.now(),
+  storage: window.localStorage,
+});
+game.start();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <h1>Band Master</h1>
+    <GameProvider game={game}>
+      <App />
+    </GameProvider>
   </StrictMode>,
 );
