@@ -24,6 +24,9 @@ describe('패턴 표', () => {
       for (const d of [p.drumFill, p.drumBreak]) for (const lane of Object.values(d.lanes)) len(lane!, d.steps);
     }
   });
+  it('락 키보드(오르간)는 모든 단계가 화음 컴핑이다(아르페지오 없음, 결정 57)', () => {
+    for (const l of LEVELS) expect(ROCK_PATTERNS.keys[l].kind).toBe('comp');
+  });
   it('리드는 쉬는 마디가 절반 이상', () => {
     for (const g of GENRE_IDS) for (const l of LEVELS) {
       const s = PATTERNS[g].lead[l];

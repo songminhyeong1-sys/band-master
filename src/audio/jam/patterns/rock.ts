@@ -42,8 +42,9 @@ export const ROCK_PATTERNS: GenrePatterns = {
     1: { kind: 'comp', steps: 16, hits: 'X---------------', voicing: 'triad', register: 60 },
     2: { kind: 'comp', steps: 16, hits: 'X-------X-------', voicing: 'triad', register: 60 },
     3: { kind: 'comp', steps: 16, hits: '....X---....X---', voicing: 'triad', register: 60 },
-    4: { kind: 'arp', steps: 16, notes: '1.2.3.2.1.2.3.2.', register: 60 },
-    5: { kind: 'arp', steps: 16, notes: '1.2.3.4.3.2.3.4.', register: 60 },
+    // 4·5단계도 화음으로 친다: 오르간 아르페지오는 '유령의 집' 소리가 나서 뺐다(결정 57)
+    4: { kind: 'comp', steps: 16, hits: 'X-----X---X-X---', voicing: 'triad', register: 60 },
+    5: { kind: 'comp', steps: 16, hits: 'X-----X-x-X-X-x-', voicing: 'seventh', register: 60 },
   },
   lead: {
     1: lead(8, 1, ['x---x---', '..x---x-', 'x-x-----']),
