@@ -55,6 +55,9 @@ export class AudioController {
   private readonly listeners = new Set<() => void>();
   private readonly offEvent: () => void;
   private readonly perfNow: () => number;
+  /** running을 한 번이라도 겪었는지(첫 running 전환은 정지 뒤 재개가 아니므로 건너뛴다) */
+  private seenRunning = false;
+  private onStateChange: (() => void) | null = null;
 
   constructor(
     private readonly game: Game,
@@ -67,7 +70,7 @@ export class AudioController {
       if (!this.ctx || !this.backend) return;
       if (e.type === 'tap') this.tapSound(e.result.onBeat);
       else if (e.type === 'purchase') this.purchaseSound();
-      else this.backend.stopAll();
+      // 곡 완성 등으로 격자가 바뀌면 스케줄러의 onGridChange가 stopAll 한다
     });
   }
 
@@ -105,6 +108,17 @@ export class AudioController {
     }
     const ctx = this.deps.createContext();
     this.ctx = ctx;
+    this.seenRunning = ctx.state === 'running';
+    // 멈췄다 돌아오면 쌓여 있던 예약 음이 한꺼번에 울리지 않도록 비운다(스케줄러가 지금부터 다시 예약)
+    this.onStateChange = () => {
+      if (ctx.state !== 'running') return;
+      if (!this.seenRunning) {
+        this.seenRunning = true;
+        return;
+      }
+      this.backend?.stopAll();
+    };
+    ctx.addEventListener('statechange', this.onStateChange);
     void ctx.resume();
     const mixer = (this.deps.createMixer ?? defaultCreateMixer)(ctx);
     this.mixer = mixer;
@@ -122,6 +136,9 @@ export class AudioController {
       render: (bar) => renderBar(this.spec(), bar),
       play: (notes) => this.backend?.play(notes),
       onBarStart: (_bar, ctxTime) => this.onBarStart(ctxTime),
+      ctxNow: () => ctx.currentTime,
+      running: () => ctx.state === 'running',
+      onGridChange: () => this.backend?.stopAll(),
       lookaheadMs: () => (typeof document !== 'undefined' && document.hidden ? HIDDEN_LOOKAHEAD_MS : LOOKAHEAD_MS),
     });
     this.scheduler.start();
@@ -154,7 +171,7 @@ export class AudioController {
     const genre = this.spec().genre;
     if (genre !== this.appliedGenre || this.backend !== this.appliedBackend) {
       this.backend?.setGenre(GENRES[genre], ctxTime);
-      this.mixer.setGenreGain(GENRES[genre].gain);
+      this.mixer.setGenreGain(GENRES[genre].gain, ctxTime);
       this.appliedGenre = genre;
       this.appliedBackend = this.backend;
     }
@@ -217,6 +234,8 @@ export class AudioController {
   dispose(): void {
     this.offEvent();
     this.scheduler?.stop();
+    if (this.ctx && this.onStateChange) this.ctx.removeEventListener('statechange', this.onStateChange);
+    this.onStateChange = null;
     this.backend?.stopAll();
     void this.ctx?.close();
     this.ctx = null;

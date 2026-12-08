@@ -10,7 +10,20 @@ import { AudioController, type AudioDeps } from './controller';
 
 /** 가짜 ctx: 시각은 (가짜) performance.now에서 나온다 */
 function fakeCtx() {
+  const listeners = new Set<() => void>();
   return {
+    state: 'running' as AudioContextState,
+    addEventListener: vi.fn((type: string, fn: () => void) => {
+      if (type === 'statechange') listeners.add(fn);
+    }),
+    removeEventListener: vi.fn((type: string, fn: () => void) => {
+      if (type === 'statechange') listeners.delete(fn);
+    }),
+    /** 테스트용: 상태를 바꾸고 statechange를 낸다 */
+    setState(s: AudioContextState) {
+      this.state = s;
+      for (const fn of [...listeners]) fn();
+    },
     get currentTime() {
       return performance.now() / 1000;
     },
@@ -111,7 +124,7 @@ describe('AudioController', () => {
     expect(gm.setGenre).toHaveBeenCalledWith(GENRES.rock, expect.any(Number));
     expect(synth.stopAll).not.toHaveBeenCalled();
     expect(synth.notes.length).toBeGreaterThanOrEqual(synthCount);
-    expect(mixer.setGenreGain).toHaveBeenCalledWith(GENRES.rock.gain);
+    expect(mixer.setGenreGain).toHaveBeenCalledWith(GENRES.rock.gain, expect.any(Number));
   });
 
   it('탭 이벤트는 탭 파트 음을 낸다(정박 2개, 박자 밖 1개)', () => {
@@ -165,7 +178,7 @@ describe('AudioController', () => {
     audio.setDevGenre('blues');
     vi.advanceTimersByTime(3000);
     expect(synth.setGenre).toHaveBeenLastCalledWith(GENRES.blues, expect.any(Number));
-    expect(mixer.setGenreGain).toHaveBeenLastCalledWith(GENRES.blues.gain);
+    expect(mixer.setGenreGain).toHaveBeenLastCalledWith(GENRES.blues.gain, expect.any(Number));
   });
 
   it('곡 완성은 현재 백엔드를 stopAll하고, 구독자에게 상태 변화를 알리며, dispose는 ctx를 닫는다', () => {
@@ -175,13 +188,71 @@ describe('AudioController', () => {
     audio.unlock();
     expect(fn).toHaveBeenCalled();
     expect(audio.getSnapshot()).toMatchObject({ started: true, backendKind: 'synth' });
+    vi.advanceTimersByTime(100); // 격자를 한 번 관찰시킨다
     game.dispatch({ type: 'devAddNotes', amount: 1e30 });
     game.dispatch({ type: 'completeSong' });
+    vi.advanceTimersByTime(100); // 격자 변경은 다음 tick에서 감지
     expect(synth.stopAll).toHaveBeenCalledTimes(1);
     audio.dispose();
     expect(ctx.close).toHaveBeenCalled();
     synth.notes.length = 0;
     vi.advanceTimersByTime(5000);
     expect(synth.notes).toHaveLength(0);
+  });
+
+  it('ctx가 suspended이면 아무것도 예약하지 않는다', () => {
+    const { audio, game, synth, ctx } = setup();
+    game.dispatch({ type: 'devAddNotes', amount: 100 });
+    game.dispatch({ type: 'buyInstrument', id: 'drums' });
+    ctx.state = 'suspended';
+    audio.unlock();
+    vi.advanceTimersByTime(5000);
+    expect(synth.notes).toHaveLength(0);
+  });
+
+  it('멈췄다 running으로 돌아오면 stopAll하고 예약을 다시 시작한다(첫 running은 건너뜀)', () => {
+    const { audio, game, synth, ctx } = setup();
+    game.dispatch({ type: 'devAddNotes', amount: 100 });
+    game.dispatch({ type: 'buyInstrument', id: 'drums' });
+    ctx.state = 'suspended';
+    audio.unlock();
+    ctx.setState('running'); // unlock 직후 첫 전환
+    expect(synth.stopAll).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(3000);
+    expect(synth.notes.length).toBeGreaterThan(0);
+    ctx.setState('suspended');
+    synth.notes.length = 0;
+    vi.advanceTimersByTime(3000);
+    expect(synth.notes).toHaveLength(0);
+    ctx.setState('running');
+    expect(synth.stopAll).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(3000);
+    expect(synth.notes.length).toBeGreaterThan(0);
+  });
+
+  it('격자가 바뀌면(onGridChange) stopAll한다', () => {
+    const { audio, game, synth } = setup();
+    audio.unlock();
+    vi.advanceTimersByTime(200);
+    expect(synth.stopAll).not.toHaveBeenCalled();
+    game.dispatch({ type: 'devAddNotes', amount: 1e30 });
+    game.dispatch({ type: 'completeSong' });
+    vi.advanceTimersByTime(100);
+    expect(synth.stopAll).toHaveBeenCalled();
+  });
+
+  it('setGenreGain은 마디 시작 시각을 받는다', () => {
+    const { audio, mixer } = setup();
+    audio.unlock();
+    vi.advanceTimersByTime(3000);
+    expect(mixer.setGenreGain).toHaveBeenCalledWith(GENRES.rock.gain, expect.any(Number));
+    expect(Number.isFinite(mixer.setGenreGain.mock.calls[0][1])).toBe(true);
+  });
+
+  it('dispose는 statechange 리스너를 뗀다', () => {
+    const { audio, ctx } = setup();
+    audio.unlock();
+    audio.dispose();
+    expect(ctx.removeEventListener).toHaveBeenCalledWith('statechange', expect.any(Function));
   });
 });
