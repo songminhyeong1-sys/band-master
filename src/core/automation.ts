@@ -6,6 +6,7 @@ import { INSTRUMENT_IDS, type InstrumentId } from '../content/instruments';
 import { MANAGER_INSTRUMENTS } from '../content/milestones';
 import { UPGRADES } from '../content/upgrades';
 import { buyInstrument, buyUpgrade, instrumentCost, isInstrumentVisible, isUpgradeAvailable } from './buy';
+import { effects } from './effects';
 import type { GameState } from './state';
 import { canCompleteSong, completeSong, songPoints } from './song';
 import { isUnlocked } from './unlocks';
@@ -24,12 +25,14 @@ export function runManagers(s: GameState): GameState {
   const managed = managedInstruments(s);
   if (managed.size === 0) return s;
   let st = s;
+  // 악기를 사도 효과(트리·장르·페달·업그레이드)는 변하지 않으므로 한 번만 계산한다
+  const fx = effects(s);
   for (let i = 0; i < MANAGER_MAX_BUYS_PER_TICK; i++) {
     let best: InstrumentId | null = null;
     let bestCost = null as ReturnType<typeof instrumentCost> | null;
     for (const id of INSTRUMENT_IDS) {
       if (!managed.has(id) || !isInstrumentVisible(st, id)) continue;
-      const c = instrumentCost(st, id);
+      const c = instrumentCost(st, id, fx);
       // 엄격하게 작을 때만 바꾼다 → 같은 값이면 INSTRUMENT_IDS 앞 순서가 남는다
       if (bestCost === null || c.lt(bestCost)) {
         best = id;
@@ -37,7 +40,7 @@ export function runManagers(s: GameState): GameState {
       }
     }
     if (best === null || bestCost === null || st.notes.lt(bestCost)) break;
-    st = buyInstrument(st, best);
+    st = buyInstrument(st, best, fx);
   }
   return st;
 }

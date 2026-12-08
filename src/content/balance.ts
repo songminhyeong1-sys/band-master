@@ -9,3 +9,5 @@ export const HISTORY_MAX = 500;
 /** 매니저가 한 tick에 사는 최대 개수 */
 export const MANAGER_MAX_BUYS_PER_TICK = 200;
 export const LOOPER_BASE_EFF = 0.5;
+/** 기본 오프라인 한도(초). 작곡 트리의 offlineCapHours는 이 값의 배수 */
+export const BASE_OFFLINE_CAP_SEC = 3600;

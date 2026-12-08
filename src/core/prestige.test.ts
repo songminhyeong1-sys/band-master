@@ -97,8 +97,23 @@ describe('앨범 층', () => {
     expect(canReleaseAlbum({ ...albumReady(), album: { songs: 9, pointsEarned: D(1), genresUsed: [] } })).toBe(false);
   });
   it('발매: 팬·앨범 수, 작곡 포인트·트리·앨범 진행 초기화, 페달·숙련도·기록 유지', () => {
-    const before = { ...albumReady(), mastery: { rock: 6, blues: 4, funk: 0, metal: 0, jazz: 0 } };
+    const rec = { index: 3, genre: 'rock' as const, keyPc: 4, progressionId: 'rock-145', bpm: 100, meter: 4, points: 5, completedAt: 1 };
+    const before = {
+      ...albumReady(),
+      mastery: { rock: 6, blues: 4, funk: 0, metal: 0, jazz: 0 },
+      history: [rec],
+      equipped: ['overdrive' as const],
+      managers: { managerRhythm: true, managerHarmony: true, managerLead: false, autoUpgrades: true },
+      autoComplete: { enabled: true, minPoints: 3 },
+      nextGenre: 'blues' as const,
+    };
     const s = releaseAlbum(before, NOW);
+    // 설정·기록은 발매에도 살아남는다
+    expect(s.history).toEqual([rec]);
+    expect(s.equipped).toEqual(['overdrive']);
+    expect(s.managers.managerLead).toBe(false);
+    expect(s.autoComplete).toEqual({ enabled: true, minPoints: 3 });
+    expect(s.nextGenre).toBe('blues');
     expect(s.fans.toNumber()).toBe(8);
     expect(s.albumsReleased).toBe(1);
     expect(s.compositionPoints.toNumber()).toBe(0);
