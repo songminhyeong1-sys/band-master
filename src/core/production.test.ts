@@ -53,3 +53,11 @@ describe('생산', () => {
     expect(instrumentRate(s, 'lead').toNumber()).toBeCloseTo(2750);
   });
 });
+
+describe('전체 배율', () => {
+  it('globalMult 2면 totalRate 2배', () => {
+    const s = withOwned({ drums: 10, bass: 3 });
+    expect(totalRate({ ...s, tree: ['t-mult1', 't-mult2'] }).toNumber()).toBeCloseTo(totalRate(s).toNumber() * 3);
+    expect(totalRate({ ...s, tree: ['t-mult2'] }).toNumber()).toBeCloseTo(totalRate(s).toNumber() * 2);
+  });
+});

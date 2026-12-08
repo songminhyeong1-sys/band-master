@@ -28,7 +28,7 @@ export function tapMultiplier(combo: number): number {
 
 /** 배율 곱하기 전 한 번 누를 때 얻는 양 */
 export function tapBaseGain(s: GameState, fx: Effects = effects(s)): Decimal {
-  return D(1).add(totalRate(s, fx).mul(fx.padShare));
+  return D(1).add(totalRate(s, fx).mul(fx.padShare)).mul(fx.padMult);
 }
 
 export function tap(s: GameState, tMs: number, originMs: number): { state: GameState; result: TapResult } {

@@ -19,7 +19,7 @@ export function instrumentMultiplier(s: GameState, id: InstrumentId, fx: Effects
 }
 
 export function instrumentRate(s: GameState, id: InstrumentId, fx: Effects = effects(s)): Decimal {
-  return D(instrumentDef(id).baseRate).mul(s.owned[id]).mul(instrumentMultiplier(s, id, fx));
+  return D(instrumentDef(id).baseRate).mul(s.owned[id]).mul(instrumentMultiplier(s, id, fx)).mul(fx.globalMult);
 }
 
 /** 밴드 전체 초당 음표 */

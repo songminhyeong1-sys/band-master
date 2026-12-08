@@ -66,3 +66,14 @@ describe('업그레이드', () => {
     expect(buyUpgrade(s0, '없음')).toBe(s0);
   });
 });
+
+describe('가격 배율', () => {
+  it('priceMult 0.9면 가격 0.9배(올림)', () => {
+    const s = { ...initialState(), owned: { ...initialState().owned, drums: 20 } };
+    const plain = instrumentCost(s, 'drums');
+    const cheap = instrumentCost({ ...s, tree: ['t-discount1'] }, 'drums');
+    // 올림 전 값에 0.9를 곱한 뒤 올리므로 올림된 값의 0.9배와 1 이내로 같다
+    expect(Math.abs(cheap.toNumber() - plain.toNumber() * 0.9)).toBeLessThanOrEqual(1);
+    expect(cheap.lt(plain)).toBe(true);
+  });
+});

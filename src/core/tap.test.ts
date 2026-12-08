@@ -105,3 +105,10 @@ describe('연타 대 박자 맞추기', () => {
     expect(ratio).toBeLessThan(0.6);
   });
 });
+
+describe('패드 배율', () => {
+  it('padMult 2면 tapBaseGain 2배', () => {
+    const s = s120();
+    expect(tapBaseGain({ ...s, tree: ['t-pad1'] }).toNumber()).toBe(tapBaseGain(s).toNumber() * 2);
+  });
+});

@@ -3,12 +3,13 @@
  */
 import { instrumentDef, type InstrumentId } from '../content/instruments';
 import { upgradeDef, type UpgradeDef } from '../content/upgrades';
+import { effects } from './effects';
 import { D, type Decimal } from './num';
 import type { GameState } from './state';
 
 export function instrumentCost(s: GameState, id: InstrumentId): Decimal {
   const d = instrumentDef(id);
-  return D(d.baseCost).mul(D(d.costGrowth).pow(s.owned[id])).ceil();
+  return D(d.baseCost).mul(D(d.costGrowth).pow(s.owned[id])).mul(effects(s).priceMult).ceil();
 }
 
 /** 드럼은 처음부터, 나머지는 이번 곡에서 기본 가격의 절반을 벌었거나 이미 가지고 있으면 보인다 */
