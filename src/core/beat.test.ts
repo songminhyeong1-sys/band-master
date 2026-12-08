@@ -19,4 +19,7 @@ describe('박자 격자 (120 BPM, 기준점 0)', () => {
     expect(beatInBar(2100, 0, 120)).toBe(0);
     expect(beatInBar(-100, 0, 120)).toBe(3);
   });
+  it('박자표를 주면 그 박 수로 돈다(3박자)', () => {
+    expect(beatInBar(1500, 0, 120, 3)).toBe(0);
+  });
 });

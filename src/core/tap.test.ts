@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { D } from './num';
 import { initialState, type GameState } from './state';
-import { mulberry32 } from '../sim/bot';
+import { mulberry32 } from './rng';
 import { OFF_BEAT_MULT, tap, tapBaseGain, tapMultiplier } from './tap';
 
 /** 120 BPM(한 박 500ms), 기준점 0 */
 function s120(patch: Partial<GameState> = {}): GameState {
-  return { ...initialState(), song: { index: 0, bpm: 120 }, ...patch };
+  return { ...initialState(), song: { index: 0, bpm: 120, meter: 4 }, ...patch };
 }
 
 function tapAll(s: GameState, times: number[]) {

@@ -19,6 +19,8 @@ export interface PadState {
 export interface SongState {
   index: number;
   bpm: number;
+  /** 마디당 박 수(v1은 늘 4) */
+  meter: number;
 }
 
 export interface GameState {
@@ -57,7 +59,7 @@ export function initialState(): GameState {
     upgrades: [],
     compositionPoints: D(0),
     songsCompleted: 0,
-    song: { index: 0, bpm: songBpm(0) },
+    song: { index: 0, bpm: songBpm(0), meter: 4 },
     pad: initialPad(),
     playTimeSec: 0,
   };
@@ -80,5 +82,5 @@ export function isStateFinite(s: GameState): boolean {
   const isCount = (n: number) => Number.isInteger(n) && n >= 0;
   if (!INSTRUMENT_IDS.every((id) => isCount(s.owned[id]))) return false;
   if (!isCount(s.songsCompleted) || !isCount(s.song.index)) return false;
-  return Number.isFinite(s.playTimeSec) && s.playTimeSec >= 0 && Number.isFinite(s.song.bpm) && s.song.bpm > 0;
+  return Number.isFinite(s.playTimeSec) && s.playTimeSec >= 0 && Number.isFinite(s.song.bpm) && s.song.bpm > 0 && Number.isInteger(s.song.meter) && s.song.meter >= 1;
 }

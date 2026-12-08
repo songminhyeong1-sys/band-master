@@ -139,6 +139,8 @@ export class Game {
         const next = completeSong(s);
         if (next === s) return;
         this.set({ state: next, lastTap: null });
+        // 곡이 실제로 바뀌었을 때만: 새 곡은 1마디 1박부터(BPM이 바뀌므로 기준점을 다시 잡는다)
+        this.setBeatOrigin(this.deps.perfNow());
         this.save();
         return;
       }

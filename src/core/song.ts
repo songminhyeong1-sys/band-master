@@ -31,6 +31,6 @@ export function completeSong(s: GameState): GameState {
     pad: initialPad(),
     compositionPoints: s.compositionPoints.add(songPoints(s)),
     songsCompleted: s.songsCompleted + 1,
-    song: { index, bpm: songBpm(index) },
+    song: { index, bpm: songBpm(index), meter: 4 },
   };
 }

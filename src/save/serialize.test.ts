@@ -14,7 +14,7 @@ function sample(): GameState {
     upgrades: ['pad-1', 'drums-x2'],
     compositionPoints: D(7),
     songsCompleted: 2,
-    song: { index: 2, bpm: 104 },
+    song: { index: 2, bpm: 104, meter: 4 },
     pad: { combo: 5, lastTapBeat: 40, lastOnBeat: 10 },
     playTimeSec: 3600,
   };
@@ -35,6 +35,13 @@ describe('toJSON / fromJSON', () => {
     expect(state.notes.toNumber()).toBe(10);
     expect(state.upgrades).toEqual([]);
     expect(state.owned.drums).toBe(0);
+  });
+  it('meter가 없는 옛 세이브는 4, 있으면 그 값', () => {
+    const old = JSON.stringify({ version: SAVE_VERSION, savedAt: 5, state: { song: { index: 2, bpm: 100 } } });
+    expect(fromJSON(old).state.song).toEqual({ index: 2, bpm: 100, meter: 4 });
+    const s = initialState();
+    const three = toJSON({ ...s, song: { ...s.song, meter: 3 } }, 1);
+    expect(fromJSON(three).state.song.meter).toBe(3);
   });
   it('JSON이 아니면 SaveError', () => {
     expect(() => fromJSON('{깨짐')).toThrow(SaveError);

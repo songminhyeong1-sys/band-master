@@ -9,6 +9,7 @@ import { beatMs } from '../core/beat';
 import { buyInstrument, buyUpgrade, instrumentCost, isInstrumentVisible, isUpgradeAvailable } from '../core/buy';
 import { D, type Decimal } from '../core/num';
 import { totalRate } from '../core/production';
+import { mulberry32 } from '../core/rng';
 import { canCompleteSong } from '../core/song';
 import { initialState, type GameState } from '../core/state';
 import { OFF_BEAT_MULT, tap, tapBaseGain } from '../core/tap';
@@ -28,18 +29,6 @@ export interface SimResult {
 }
 
 type Choice = { kind: 'instrument'; id: InstrumentId } | { kind: 'upgrade'; id: string };
-
-/** 같은 seed면 늘 같은 난수열 */
-export function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /**
  * 정박 한 번의 평균 배율. 측정법: 이 bot과 같은 방식(박마다 1회, 정박률 0.7, 빗나감은 박 + 0.4박)으로

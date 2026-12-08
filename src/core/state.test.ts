@@ -8,7 +8,7 @@ describe('initialState', () => {
     expect(s.notes.eq(0)).toBe(true);
     expect(s.owned).toEqual({ drums: 0, bass: 0, rhythm: 0, keys: 0, lead: 0 });
     expect(s.upgrades).toEqual([]);
-    expect(s.song).toEqual({ index: 0, bpm: 90 });
+    expect(s.song).toEqual({ index: 0, bpm: 90, meter: 4 });
     expect(s.songsCompleted).toBe(0);
   });
 });
@@ -25,6 +25,12 @@ describe('addNotes', () => {
 describe('isStateFinite', () => {
   it('초기 상태는 참', () => {
     expect(isStateFinite(initialState())).toBe(true);
+  });
+  it('박자표가 4로 들어 있고, 0이거나 정수가 아니면 거짓', () => {
+    expect(initialState().song.meter).toBe(4);
+    const s = initialState();
+    expect(isStateFinite({ ...s, song: { ...s.song, meter: 0 } })).toBe(false);
+    expect(isStateFinite({ ...s, song: { ...s.song, meter: 2.5 } })).toBe(false);
   });
   it('음표가 NaN이면 거짓', () => {
     expect(isStateFinite({ ...initialState(), notes: D(NaN) })).toBe(false);

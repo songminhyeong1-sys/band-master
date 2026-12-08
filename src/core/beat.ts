@@ -15,8 +15,8 @@ export function nearestBeat(tMs: number, originMs: number, bpm: number): { beat:
   return { beat, offsetMs: (pos - beat) * b };
 }
 
-/** 지금 마디 안에서 몇 번째 박인지(0~3, 4/4박자) */
-export function beatInBar(tMs: number, originMs: number, bpm: number): number {
+/** 지금 마디 안에서 몇 번째 박인지(0 ~ meter-1, 기본 4/4박자) */
+export function beatInBar(tMs: number, originMs: number, bpm: number, meter = 4): number {
   const i = Math.floor((tMs - originMs) / beatMs(bpm));
-  return ((i % 4) + 4) % 4;
+  return ((i % meter) + meter) % meter;
 }

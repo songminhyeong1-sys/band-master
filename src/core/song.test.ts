@@ -41,7 +41,7 @@ describe('completeSong', () => {
     expect(s.upgrades).toEqual([]);
     expect(s.compositionPoints.toNumber()).toBe(2);
     expect(s.songsCompleted).toBe(1);
-    expect(s.song).toEqual({ index: 1, bpm: songBpm(1) });
+    expect(s.song).toEqual({ index: 1, bpm: songBpm(1), meter: 4 });
   });
   it('통계는 남는다', () => {
     const s = completeSong(earned(1));

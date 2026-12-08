@@ -95,7 +95,11 @@ export function fromJSON(text: string): { state: GameState; savedAt: number | nu
     upgrades: readUpgrades(s.upgrades),
     compositionPoints: dec(s.compositionPoints, base.compositionPoints),
     songsCompleted: num(s.songsCompleted, 0),
-    song: { index: num(songRaw.index, base.song.index), bpm: num(songRaw.bpm, base.song.bpm) },
+    song: {
+      index: num(songRaw.index, base.song.index),
+      bpm: num(songRaw.bpm, base.song.bpm),
+      meter: num(songRaw.meter, base.song.meter),
+    },
     pad: initialPad(),
     playTimeSec: num(s.playTimeSec, 0),
   };

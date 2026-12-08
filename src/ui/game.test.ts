@@ -141,6 +141,22 @@ describe('Game', () => {
     expect(storage.getItem(SAVE_KEY)).not.toBeNull();
   });
 
+  it('곡 완성하면 박자 기준점이 그 순간의 perfNow가 된다', () => {
+    const { game, clock } = setup();
+    game.dispatch({ type: 'devAddNotes', amount: 1e30 });
+    clock.perf = 12_345;
+    game.dispatch({ type: 'completeSong' });
+    expect(game.getSnapshot().beatOriginMs).toBe(12_345);
+  });
+
+  it('곡이 안 바뀌면 박자 기준점도 그대로', () => {
+    const { game, clock } = setup();
+    clock.perf = 9000;
+    game.dispatch({ type: 'completeSong' });
+    expect(game.getSnapshot().state.songsCompleted).toBe(0);
+    expect(game.getSnapshot().beatOriginMs).toBe(5000);
+  });
+
   it('잘못된 세이브 코드는 안내만', () => {
     const { game } = setup();
     game.dispatch({ type: 'devAddNotes', amount: 5 });
