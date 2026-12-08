@@ -52,9 +52,9 @@ describe('마일스톤 표', () => {
 });
 
 describe('페달 표', () => {
-  it('페달 가격은 baseCost × 2^레벨', () => {
+  it('페달 가격은 baseCost × (레벨 + 1)', () => {
     expect(pedalCost('delay', 0)).toBe(1);
-    expect(pedalCost('delay', 3)).toBe(8);
+    expect(pedalCost('delay', 3)).toBe(4);
   });
   it('페달 5개, 설명은 레벨마다 한국어 문자열', () => {
     expect(PEDAL_IDS).toHaveLength(5);

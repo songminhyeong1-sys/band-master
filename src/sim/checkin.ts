@@ -72,18 +72,19 @@ function buyTree(s: GameState): GameState {
   }
 }
 
+/** 페달: 열린 슬롯에 들어가는 것(장착 우선순위 앞에서부터 슬롯 수만큼)만, 그중 가장 싼 다음 레벨부터 팬이 허락하는 만큼 올리고 장착 */
 function buyPedals(s: GameState): GameState {
-  if (!isUnlocked(s, 'pedalSlot1')) return s;
+  const want = PEDAL_PRIORITY.slice(0, pedalSlots(s));
+  if (want.length === 0) return s;
   for (;;) {
     let best: PedalId | null = null;
-    for (const id of PEDAL_PRIORITY) {
+    for (const id of want) {
       if (s.pedals[id] >= PEDAL_MAX_LEVEL) continue;
       if (best === null || pedalCost(id, s.pedals[id]) < pedalCost(best, s.pedals[best])) best = id;
     }
     if (best === null || s.fans.lt(pedalCost(best, s.pedals[best]))) break;
     s = buyPedal(s, best);
   }
-  const want = PEDAL_PRIORITY.filter((id) => s.pedals[id] >= 1).slice(0, pedalSlots(s));
   for (const id of PEDAL_IDS) if (!want.includes(id)) s = unequipPedal(s, id);
   for (const id of want) s = equipPedal(s, id);
   return s;
@@ -115,11 +116,12 @@ function tidy(r: Run, t: number): void {
     } else if (canReleaseAlbum(s)) {
       logSongs(r, s);
       const fans = albumFans(s);
-      const tree = s.tree.length;
+      const tree = `${s.tree.length}/${TREE.length}(${s.tree.join('·')})`;
+      const points = s.album.pointsEarned.toNumber();
       s = buyPedals(buyTree(releaseAlbum(s, wall(t))));
       r.albumSec.push(t);
       const lv = PEDAL_IDS.map((id) => `${id} ${s.pedals[id]}`).join(', ');
-      r.log.push(`앨범 ${s.albumsReleased}: ${(t / DAY_SEC).toFixed(2)}일, 트리 ${tree}/${TREE.length}, 팬 +${fans.toString()} (페달 ${lv}; 장착 ${s.equipped.join('·')})`);
+      r.log.push(`앨범 ${s.albumsReleased}: ${(t / DAY_SEC).toFixed(2)}일, 포인트 ${points}, 트리 ${tree}, 팬 +${fans.toString()} (페달 ${lv}; 장착 ${s.equipped.join('·')})`);
     } else break;
   }
   if (isUnlocked(s, 'autoComplete')) s = { ...s, autoComplete: { enabled: true, minPoints: 1 } };

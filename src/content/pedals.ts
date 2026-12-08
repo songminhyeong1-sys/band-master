@@ -23,7 +23,7 @@ export const PEDALS: Record<PedalId, PedalDef> = {
   reverb: { id: 'reverb', name: '리버브', baseCost: 1, desc: (l) => `오프라인 한도 +${l}시간` },
 };
 
-/** 다음 레벨 가격(팬) = baseCost × 2^level */
+/** 다음 레벨 가격(팬) = baseCost × (level + 1) */
 export function pedalCost(id: PedalId, level: number): number {
-  return PEDALS[id].baseCost * 2 ** level;
+  return PEDALS[id].baseCost * (level + 1);
 }
