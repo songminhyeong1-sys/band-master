@@ -2,6 +2,7 @@
  * 프레스티지 층 구조. 층 = 조건·보상·초기화 범위를 가진 데이터.
  * 곡 완성(song.ts)과 앨범 발매(album.ts)가 이 구조의 층이고, v2의 월드 투어·도전 곡도 여기에 붙는다.
  */
+import { BASE_START_NOTES } from '../content/balance';
 import { songBpm } from '../content/songs';
 import { effects } from './effects';
 import { D } from './num';
@@ -35,10 +36,10 @@ export interface PrestigeLayer<R> {
   resets: readonly ResetKey[];
 }
 
-/** 새 곡 시작: 번호 +1, 장르(다음 곡 장르가 열려 있으면 그것, 아니면 락), 템포, 시작 음표 */
+/** 새 곡 시작: 번호 +1, 장르(다음 곡 장르가 열려 있으면 그것, 아니면 락), 템포, 시작 음표(트리 값과 BASE_START_NOTES 중 큰 쪽) */
 export function startNewSong(s: GameState): GameState {
   const index = s.song.index + 1;
   const genre = isGenreUnlocked(s, s.nextGenre) ? s.nextGenre : 'rock';
-  const next: GameState = { ...s, genre, song: { index, bpm: songBpm(index), meter: 4 } };
-  return { ...next, notes: D(effects(next).startNotes) };
+  const next: GameState = { ...s, genre, song: { index, bpm: songBpm(index, genre), meter: 4 } };
+  return { ...next, notes: D(Math.max(BASE_START_NOTES, effects(next).startNotes)) };
 }

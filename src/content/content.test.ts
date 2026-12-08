@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { INSTRUMENTS, INSTRUMENT_IDS, OWNED_MILESTONES, SYNERGIES } from './instruments';
-import { ROCK_BPM_MAX, ROCK_BPM_MIN, songBpm } from './songs';
+import { GAME_GENRE_IDS } from './genreRules';
+import { GENRES } from './genres';
+import { songBpm } from './songs';
 import { UPGRADES, upgradeDef } from './upgrades';
 
 describe('악기 표', () => {
@@ -37,13 +39,21 @@ describe('업그레이드 표', () => {
 });
 
 describe('곡 템포', () => {
-  it('락 범위 안이고 곡 번호마다 같다', () => {
+  it('락은 예전 식(90 + (번호×7) % 31)과 같다', () => {
+    for (let i = 0; i < 100; i++) expect(songBpm(i, 'rock')).toBe(90 + ((i * 7) % 31));
+    expect(songBpm(0, 'rock')).toBe(90);
+    expect(songBpm(1, 'rock')).toBe(97);
+  });
+  it.each(GAME_GENRE_IDS)('%s는 그 장르 템포 범위 안이고 곡 번호마다 같다', (g) => {
+    const [min, max] = GENRES[g].bpm;
     for (let i = 0; i < 100; i++) {
-      expect(songBpm(i)).toBeGreaterThanOrEqual(ROCK_BPM_MIN);
-      expect(songBpm(i)).toBeLessThanOrEqual(ROCK_BPM_MAX);
-      expect(songBpm(i)).toBe(songBpm(i));
+      const bpm = songBpm(i, g);
+      expect(bpm).toBeGreaterThanOrEqual(min);
+      expect(bpm).toBeLessThanOrEqual(max);
+      expect(songBpm(i, g)).toBe(bpm);
     }
-    expect(songBpm(0)).toBe(90);
-    expect(songBpm(1)).toBe(97);
+  });
+  it('블루스는 락보다 느린 템포도 나온다', () => {
+    expect(songBpm(0, 'blues')).toBe(70);
   });
 });

@@ -127,7 +127,7 @@ export function initialState(): GameState {
     upgrades: [],
     compositionPoints: D(0),
     songsCompleted: 0,
-    song: { index: 0, bpm: songBpm(0), meter: 4 },
+    song: { index: 0, bpm: songBpm(0, 'rock'), meter: 4 },
     pad: initialPad(),
     playTimeSec: 0,
     fans: D(0),

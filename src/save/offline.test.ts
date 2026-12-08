@@ -67,4 +67,19 @@ describe('applyOffline과 매니저', () => {
     expect(applyOffline(s, 100).state.songsCompleted).toBe(0);
     expect(applyOffline(s, 100, 777).state.songsCompleted).toBeGreaterThan(0);
   });
+  it('트리가 비어 있어도 일찍 자동 곡 완성한 뒤 1시간 동안 계속 번다', () => {
+    const s0 = initialState();
+    const s: GameState = {
+      ...s0,
+      songsCompleted: 10,
+      albumsReleased: 1,
+      tree: [],
+      autoComplete: { enabled: true, minPoints: 1 },
+      songEarned: D(1e30),
+    };
+    const r = applyOffline(s, 3600, 777);
+    expect(r.state.songsCompleted).toBe(11);
+    // 새 곡에서 번 음표(곡 완성 뒤 1시간 거의 전부)
+    expect(r.state.songEarned.toNumber()).toBeGreaterThan(10_000);
+  });
 });

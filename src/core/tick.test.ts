@@ -56,4 +56,20 @@ describe('tick과 자동화', () => {
     expect(s.songsCompleted).toBe(6);
     expect(s.owned.drums).toBeGreaterThan(0);
   });
+  it('트리가 비어도(앨범 발매 직후) 자동 곡 완성 뒤 계속 번다', () => {
+    let s0: GameState = {
+      ...initialState(),
+      songsCompleted: 10,
+      albumsReleased: 1,
+      tree: [],
+      autoComplete: { enabled: true, minPoints: 1 },
+    };
+    s0 = { ...s0, songEarned: songGoal(s0).mul(4) };
+    let s = tick(s0, 0.05, 99);
+    expect(s.songsCompleted).toBe(11);
+    expect(s.owned.drums).toBeGreaterThan(0);
+    const before = s.totalEarned;
+    for (let i = 0; i < 60; i++) s = tick(s, 1, 99);
+    expect(s.totalEarned.gt(before)).toBe(true);
+  });
 });

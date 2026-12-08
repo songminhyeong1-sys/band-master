@@ -11,3 +11,8 @@ export const MANAGER_MAX_BUYS_PER_TICK = 200;
 export const LOOPER_BASE_EFF = 0.5;
 /** 기본 오프라인 한도(초). 작곡 트리의 offlineCapHours는 이 값의 배수 */
 export const BASE_OFFLINE_CAP_SEC = 3600;
+/**
+ * 곡 완성·앨범 발매로 시작하는 곡의 최소 시작 음표(트리의 startNotes와 큰 쪽).
+ * 가장 싼 악기(드럼 15 ♪)를 살 수 있어야 트리가 빈 채 자동 곡 완성해도 매니저가 다시 굴린다. 첫 곡에는 쓰지 않는다.
+ */
+export const BASE_START_NOTES = 20;

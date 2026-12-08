@@ -112,3 +112,20 @@ describe('패드 배율', () => {
     expect(tapBaseGain({ ...s, tree: ['t-pad1'] }).toNumber()).toBe(tapBaseGain(s).toNumber() * 2);
   });
 });
+
+describe('새 곡 기준점 앞 클릭(리드인)', () => {
+  it('100ms 앞 클릭은 박 0으로 센다(박자 밖), 기준점 클릭은 같은 박이라 무시', () => {
+    const a = tap(s120(), -100, 0);
+    expect(a.result.counted).toBe(true);
+    expect(a.result.onBeat).toBe(false);
+    expect(Object.is(a.state.pad.lastTapBeat, 0)).toBe(true);
+    expect(tap(a.state, 0, 0).result.counted).toBe(false);
+  });
+  it('반 박보다 앞 클릭은 박 -1이므로 기준점 클릭(박 0)은 정박으로 센다', () => {
+    const a = tap(s120(), -300, 0); // -0.6박 → 박 -1
+    expect(a.state.pad.lastTapBeat).toBe(-1);
+    const b = tap(a.state, 0, 0);
+    expect(b.result.counted).toBe(true);
+    expect(b.result.onBeat).toBe(true);
+  });
+});

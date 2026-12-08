@@ -4,6 +4,7 @@ import { initialState } from './state';
 import { completeSong, songGoal, songPoints } from './song';
 import { albumFans, canReleaseAlbum, releaseAlbum } from './album';
 import { resetScope } from './prestige';
+import { BASE_START_NOTES } from '../content/balance';
 
 const NOW = 1_700_000_000_000;
 function ready(extra: Partial<ReturnType<typeof initialState>> = {}) {
@@ -35,7 +36,11 @@ describe('곡 층', () => {
     expect(s.history[0]).toMatchObject({ index: 0, genre: 'rock', points: 4, completedAt: NOW });
     expect(s.genre).toBe('blues'); // 곡 2개째 완성 → 선곡 열림
     expect(s.song.index).toBe(1);
-    expect(s.notes.toNumber()).toBe(0);
+    expect(s.notes.toNumber()).toBe(BASE_START_NOTES); // 트리 없음 → 바닥값
+  });
+  it('새 곡 템포는 그 곡 장르의 범위에서 정한다', () => {
+    const s = completeSong({ ...ready(), songsCompleted: 1, nextGenre: 'blues' }, NOW);
+    expect(s.song.bpm).toBe(77); // 블루스 70~100: 70 + (1×7) % 31
   });
   it('안 열린 장르를 골라 두었으면 락', () => {
     const s = completeSong({ ...ready(), nextGenre: 'jazz' }, NOW);
@@ -123,10 +128,10 @@ describe('앨범 층', () => {
     expect(s.mastery.rock).toBe(6);
     expect(s.songsCompleted).toBe(10);
   });
-  it('발매 뒤 새 곡: 번호 +1, 시작 음표 0, 곡 기록은 안 남김, 조건 미달이면 그대로', () => {
+  it('발매 뒤 새 곡: 번호 +1, 시작 음표 바닥값, 곡 기록은 안 남김, 조건 미달이면 그대로', () => {
     const s = releaseAlbum(albumReady(), NOW);
     expect(s.song.index).toBe(1);
-    expect(s.notes.toNumber()).toBe(0);
+    expect(s.notes.toNumber()).toBe(BASE_START_NOTES);
     expect(s.history).toHaveLength(0);
     const t = { ...albumReady(), album: { songs: 2, pointsEarned: D(1), genresUsed: [] } };
     expect(releaseAlbum(t, NOW)).toBe(t);

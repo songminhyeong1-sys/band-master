@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BASE_START_NOTES } from '../content/balance';
 import { FIRST_SONG_GOAL, songBpm } from '../content/songs';
 import { D } from './num';
 import { canCompleteSong, completeSong, songGoal, songPoints } from './song';
@@ -35,13 +36,13 @@ describe('곡 목표와 포인트', () => {
 describe('completeSong', () => {
   it('음표·악기·업그레이드를 초기화하고 포인트·곡 수를 올린다', () => {
     const s = completeSong(earned(4), 0);
-    expect(s.notes.eq(0)).toBe(true);
+    expect(s.notes.eq(BASE_START_NOTES)).toBe(true); // 트리 없음 → 바닥값
     expect(s.songEarned.eq(0)).toBe(true);
     expect(s.owned).toEqual({ drums: 0, bass: 0, rhythm: 0, keys: 0, lead: 0 });
     expect(s.upgrades).toEqual([]);
     expect(s.compositionPoints.toNumber()).toBe(2);
     expect(s.songsCompleted).toBe(1);
-    expect(s.song).toEqual({ index: 1, bpm: songBpm(1), meter: 4 });
+    expect(s.song).toEqual({ index: 1, bpm: songBpm(1, 'rock'), meter: 4 });
   });
   it('통계는 남는다', () => {
     const s = completeSong(earned(1), 0);

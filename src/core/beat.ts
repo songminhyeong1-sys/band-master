@@ -11,7 +11,8 @@ export function beatMs(bpm: number): number {
 export function nearestBeat(tMs: number, originMs: number, bpm: number): { beat: number; offsetMs: number } {
   const b = beatMs(bpm);
   const pos = (tMs - originMs) / b;
-  const beat = Math.round(pos);
+  // Math.round(-0.2)은 -0: 박 번호를 저장·비교·표시할 때 헷갈리지 않게 +0으로 맞춘다(+ 0)
+  const beat = Math.round(pos) + 0;
   return { beat, offsetMs: (pos - beat) * b };
 }
 
