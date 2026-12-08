@@ -6,7 +6,7 @@
 import { INSTRUMENT_IDS } from '../content/instruments';
 import { HISTORY_MAX } from '../content/balance';
 import { GAME_GENRE_IDS, type GameGenreId } from '../content/genreRules';
-import { PEDAL_IDS, type PedalId } from '../content/pedals';
+import { PEDAL_IDS, PEDAL_MAX_LEVEL, type PedalId } from '../content/pedals';
 import { D, type Decimal } from '../core/num';
 import {
   initialLooper,
@@ -19,6 +19,7 @@ import {
   type Owned,
   type SongRecord,
 } from '../core/state';
+import { isGenreUnlocked, pedalSlots } from '../core/unlocks';
 
 export const SAVE_VERSION = 1;
 
@@ -175,7 +176,10 @@ export function fromJSON(text: string): { state: GameState; savedAt: number | nu
   const managersRaw = asRaw(s.managers);
   const autoRaw = asRaw(s.autoComplete);
   const managerIds: ManagerId[] = ['managerRhythm', 'managerHarmony', 'managerLead', 'autoUpgrades'];
-  const state: GameState = {
+  const pedals = readCounts(PEDAL_IDS, s.pedals);
+  // 레벨은 0~최대로 맞춘다(소수는 아래 isStateFinite가 거른다)
+  for (const id of PEDAL_IDS) pedals[id] = Math.min(PEDAL_MAX_LEVEL, Math.max(0, pedals[id]));
+  const read: GameState = {
     notes: dec(s.notes, base.notes),
     songEarned: dec(s.songEarned, base.songEarned),
     totalEarned: dec(s.totalEarned, base.totalEarned),
@@ -192,7 +196,7 @@ export function fromJSON(text: string): { state: GameState; savedAt: number | nu
     playTimeSec: num(s.playTimeSec, 0),
     fans: dec(s.fans, base.fans),
     tree: readUpgrades(s.tree),
-    pedals: readCounts(PEDAL_IDS, s.pedals),
+    pedals,
     equipped: readKnown(s.equipped, isPedal),
     albumsReleased: num(s.albumsReleased, 0),
     album: {
@@ -209,6 +213,12 @@ export function fromJSON(text: string): { state: GameState; savedAt: number | nu
     looper: initialLooper(),
     history: readHistory(s.history),
     endingSeen: bool(s.endingSeen, false),
+  };
+  // 손으로 고친·가져온 세이브 정리: 장착은 레벨 1 이상·열린 슬롯 수까지, 다음 곡 장르는 열린 것(아니면 지금 장르, 그것도 아니면 락)
+  const state: GameState = {
+    ...read,
+    equipped: read.equipped.filter((id) => read.pedals[id] >= 1).slice(0, pedalSlots(read)),
+    nextGenre: isGenreUnlocked(read, read.nextGenre) ? read.nextGenre : isGenreUnlocked(read, read.genre) ? read.genre : 'rock',
   };
   if (!isStateFinite(state)) throw new SaveError('세이브 숫자가 깨져 있습니다');
   return { state, savedAt: typeof raw.savedAt === 'number' && Number.isFinite(raw.savedAt) ? raw.savedAt : null };

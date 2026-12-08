@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,7 +6,9 @@ import { FIRST_SONG_GOAL } from '../content/songs';
 import { exportCode } from '../save/code';
 import { SAVE_VERSION } from '../save/serialize';
 import { BACKUP_KEY, SAVE_KEY, saveGame } from '../save/storage';
-import { initialState } from '../core/state';
+import { D } from '../core/num';
+import { songGoal } from '../core/song';
+import { initialState, type GameState } from '../core/state';
 import { memoryStorage } from '../test/memoryStorage';
 import { App } from './App';
 import type { AudioSnapshot } from '../audio/controller';
@@ -250,6 +252,40 @@ describe('App 진행 화면', () => {
     await user.click(screen.getByRole('tab', { name: '앨범' }));
     await user.click(screen.getByRole('button', { name: /앨범 발매/ }));
     expect(game.getSnapshot().state.albumsReleased).toBe(1);
+  });
+
+  it('자리 비운 동안 완성한 곡이 있으면 알림에 곡 수를 붙인다', () => {
+    const st = memoryStorage();
+    const s0 = initialState();
+    const s: GameState = { ...s0, songsCompleted: 10, albumsReleased: 1, autoComplete: { enabled: true, minPoints: 1 }, owned: { ...s0.owned, drums: 10 } };
+    // 10분 전에 저장
+    saveGame(st, { ...s, songEarned: songGoal(s).mul(4), notes: D(0) }, 1_700_000_000_000 - 600_000);
+    setup(st);
+    expect(screen.getByText(/자리 비운 동안/)).toHaveTextContent('· 곡 1개 완성');
+  });
+
+  it('자리 비운 동안 완성한 곡이 없으면 곡 수를 붙이지 않는다', () => {
+    const st = memoryStorage();
+    const s0 = initialState();
+    saveGame(st, { ...s0, owned: { ...s0.owned, drums: 10 } }, 1_700_000_000_000 - 600_000);
+    setup(st);
+    expect(screen.getByText(/자리 비운 동안/)).not.toHaveTextContent('곡');
+  });
+
+  it('설정 통계: 앨범을 내면 발매 앨범·팬이 보인다', async () => {
+    const st = memoryStorage();
+    saveGame(st, { ...initialState(), albumsReleased: 2, fans: D(1234) }, 1_700_000_000_000);
+    const { user } = setup(st);
+    await user.click(screen.getByRole('tab', { name: '설정' }));
+    const stats = within(screen.getByText('발매한 앨범').closest('dl')!);
+    expect(stats.getByText('발매한 앨범').nextElementSibling).toHaveTextContent('2');
+    expect(stats.getByText('팬').nextElementSibling).toHaveTextContent('1,234');
+  });
+
+  it('설정 통계: 앨범이 없으면 발매 앨범·팬 줄이 없다', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('tab', { name: '설정' }));
+    expect(screen.queryByText('발매한 앨범')).toBeNull();
   });
 
   it('엔딩 모달이 뜨고 계속하기로 닫힌다', async () => {

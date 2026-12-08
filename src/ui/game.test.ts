@@ -121,6 +121,7 @@ describe('Game', () => {
     expect(snap.loadSource).toBe('main');
     expect(snap.offline?.seconds).toBe(100);
     expect(snap.offline?.gained.toNumber()).toBeCloseTo(500);
+    expect(snap.offline?.songs).toBe(0);
     game.dispatch({ type: 'dismissOffline' });
     expect(game.getSnapshot().offline).toBeNull();
   });
@@ -447,6 +448,24 @@ describe('Game 자동 곡 완성', () => {
     expect(snap.state.pad).toEqual(initialPad());
     expect(snap.beatOriginMs).toBe(clock.perf);
   });
+
+  it('다시 열 때 오프라인에 완성한 곡 수를 알림에 담는다', () => {
+    const storage = memoryStorage();
+    saveGame(storage, autoReady(), 1_000_000);
+    const { game } = setup(storage, 1_000_000 + 100_000);
+    expect(game.getSnapshot().offline?.songs).toBe(1);
+  });
+
+  it('잠자기 공백에 곡만 완성해도(번 음표 0) 알림에 곡 수가 담긴다', () => {
+    const storage = memoryStorage();
+    saveGame(storage, autoReady(), 1_000_000); // 악기 없음 → 번 음표 0
+    const { game, clock } = setup(storage, 1_000_000);
+    clock.perf += 3 * 3600 * 1000;
+    game.step();
+    const o = game.getSnapshot().offline;
+    expect(o?.songs).toBe(1);
+    expect(o?.seconds).toBe(3600);
+  });
 });
 
 
@@ -617,6 +636,14 @@ describe('Game 진행 동작', () => {
     expect(s.album.songs).toBe(10);
     game.dispatch({ type: 'releaseAlbum' });
     expect(game.getSnapshot().state.albumsReleased).toBe(1);
+  });
+
+  it('엔딩 마일스톤(앨범 5장)은 엔딩 화면이 알리므로 알림 목록에 넣지 않는다', () => {
+    const { game } = setup();
+    game.dispatch({ type: 'devAdd', what: 'albums', amount: 5 });
+    const texts = game.getSnapshot().pendingNotices.map((m) => m.text);
+    expect(texts).toHaveLength(3); // 앨범 1·2·3
+    expect(texts.some((x) => x.includes('엔딩'))).toBe(false);
   });
 
   it('세이브 코드를 불러올 때는 milestone을 보내지 않고 알림을 비운다', () => {

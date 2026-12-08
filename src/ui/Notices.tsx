@@ -1,4 +1,4 @@
-/** 알림: 새 마일스톤(해금) 안내, 자리 비운 동안 번 음표(1분 이상일 때), 백업을 불러왔을 때, 저장이 멈추거나 실패한 경우(새 버전 세이브·저장소 사용 불가·저장 실패) */
+/** 알림: 새 마일스톤(해금) 안내, 자리 비운 동안 번 음표·완성한 곡(1분 이상일 때), 백업을 불러왔을 때, 저장이 멈추거나 실패한 경우(새 버전 세이브·저장소 사용 불가·저장 실패) */
 import { useState } from 'react';
 import type { FeatureId } from '../content/milestones';
 import { formatNum } from '../core/num';
@@ -39,7 +39,7 @@ export function Notices() {
       )}
       {o && o.seconds >= 60 && (
         <div className="notice" role="status">
-          자리 비운 동안({formatDuration(o.seconds)}) +{formatNum(o.gained)} ♪
+          자리 비운 동안({formatDuration(o.seconds)}) +{formatNum(o.gained)} ♪{o.songs > 0 && ` · 곡 ${o.songs}개 완성`}
           <button type="button" onClick={() => game.dispatch({ type: 'dismissOffline' })}>
             닫기
           </button>

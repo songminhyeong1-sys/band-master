@@ -82,6 +82,14 @@ export function SettingsPanel() {
         <dd>{s.songsCompleted}</dd>
         <dt>게임 시간</dt>
         <dd>{formatDuration(s.playTimeSec)}</dd>
+        {s.albumsReleased >= 1 && (
+          <>
+            <dt>발매한 앨범</dt>
+            <dd>{s.albumsReleased}</dd>
+            <dt>팬</dt>
+            <dd>{formatNum(s.fans)}</dd>
+          </>
+        )}
       </dl>
 
       <h2>출처</h2>

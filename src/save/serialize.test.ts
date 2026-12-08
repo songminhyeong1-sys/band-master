@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { D } from '../core/num';
 import { initialState, NEVER, type GameState, type SongRecord } from '../core/state';
+import { PEDAL_MAX_LEVEL } from '../content/pedals';
 import { NewerVersionError, SAVE_VERSION, SaveError, fromJSON, toJSON } from './serialize';
 
 function sample(): GameState {
@@ -175,8 +176,30 @@ describe('진행 시스템 칸의 저장', () => {
     expect(state.pedals).toEqual({ overdrive: 0, compressor: 0, delay: 2, chorus: 0, reverb: 0 });
   });
   it('equipped의 모르는 페달은 버리고 중복을 제거한다', () => {
-    const { state } = fromJSON(wrap({ equipped: ['delay', 'fuzz', 'delay', 'chorus', 7] }));
+    const { state } = fromJSON(wrap({ albumsReleased: 3, pedals: { delay: 1, chorus: 2 }, equipped: ['delay', 'fuzz', 'delay', 'chorus', 7] }));
     expect(state.equipped).toEqual(['delay', 'chorus']);
+  });
+  it('equipped에서 레벨 0 페달은 버린다', () => {
+    const { state } = fromJSON(wrap({ albumsReleased: 3, pedals: { delay: 1 }, equipped: ['chorus', 'delay'] }));
+    expect(state.equipped).toEqual(['delay']);
+  });
+  it('equipped는 열린 슬롯 수까지만 남긴다', () => {
+    const pedals = { overdrive: 1, compressor: 1, delay: 1, chorus: 1 };
+    const equipped = ['overdrive', 'compressor', 'delay', 'chorus'];
+    expect(fromJSON(wrap({ albumsReleased: 2, pedals, equipped })).state.equipped).toEqual(['overdrive', 'compressor']);
+    expect(fromJSON(wrap({ albumsReleased: 0, pedals, equipped })).state.equipped).toEqual([]);
+  });
+  it('페달 레벨은 0~PEDAL_MAX_LEVEL로 맞춘다', () => {
+    const { state } = fromJSON(wrap({ pedals: { delay: 99, chorus: -3, reverb: 4 } }));
+    expect(state.pedals.delay).toBe(PEDAL_MAX_LEVEL);
+    expect(state.pedals.chorus).toBe(0);
+    expect(state.pedals.reverb).toBe(4);
+  });
+  it('열리지 않은 다음 곡 장르는 지금 장르로, 지금 장르도 안 열렸으면 락으로', () => {
+    // 블루스는 곡 1, 재즈는 앨범 3에 열림
+    expect(fromJSON(wrap({ songsCompleted: 2, genre: 'blues', nextGenre: 'jazz' })).state.nextGenre).toBe('blues');
+    expect(fromJSON(wrap({ songsCompleted: 0, genre: 'blues', nextGenre: 'jazz' })).state.nextGenre).toBe('rock');
+    expect(fromJSON(wrap({ albumsReleased: 3, nextGenre: 'jazz' })).state.nextGenre).toBe('jazz');
   });
   it('looper는 세이브에 있어도 초깃값', () => {
     const { state } = fromJSON(wrap({ looper: { bar: 12, taking: [1, 2], loop: [1] } }));

@@ -46,6 +46,13 @@ export interface GameDeps {
 export interface OfflineReport {
   seconds: number;
   gained: Decimal;
+  /** 그동안 자동 곡 완성으로 완성한 곡 수 */
+  songs: number;
+}
+
+/** 알림 목록에 넣을 마일스톤: 엔딩은 엔딩 화면(EndingModal)이 알리므로 뺀다 */
+function noticeable(ms: readonly Milestone[]): Milestone[] {
+  return ms.filter((m) => !m.features.includes('ending'));
 }
 
 export interface Snapshot {
@@ -116,7 +123,7 @@ export class Game {
       const r = applyOffline(state, (deps.wallNow() - loaded.savedAt) / 1000, deps.wallNow());
       // 오프라인 중 자동 곡 완성으로 곡이 바뀌었으면 패드 기억을 비운다(기준점은 아래에서 지금으로 잡힌다)
       state = r.state.song.index !== state.song.index ? { ...r.state, pad: initialPad() } : r.state;
-      if (r.appliedSec > 0) offline = { seconds: r.appliedSec, gained: r.gained };
+      if (r.appliedSec > 0) offline = { seconds: r.appliedSec, gained: r.gained, songs: r.state.songsCompleted - loaded.state.songsCompleted };
     }
     this.lastPerf = deps.perfNow();
     this.lastSaveWall = deps.wallNow();
@@ -133,7 +140,7 @@ export class Game {
       looperActive: false,
       looperBeats: 0,
       // 불러오는 동안(오프라인 진행) 새로 닿은 마일스톤은 알림 목록에만 쌓는다(이벤트는 보내지 않음)
-      pendingNotices: newMilestones(loaded.state, state),
+      pendingNotices: noticeable(newMilestones(loaded.state, state)),
     };
     this.snap = this.withDerived(this.snap);
   }
@@ -206,7 +213,8 @@ export class Game {
   private set(patch: Partial<Snapshot>, quiet = false): void {
     const prev = this.snap.state;
     const fresh = !quiet && patch.state && patch.state !== prev ? newMilestones(prev, patch.state) : [];
-    const pending = fresh.length > 0 ? [...(patch.pendingNotices ?? this.snap.pendingNotices), ...fresh] : patch.pendingNotices;
+    const shown = noticeable(fresh);
+    const pending = shown.length > 0 ? [...(patch.pendingNotices ?? this.snap.pendingNotices), ...shown] : patch.pendingNotices;
     this.snap = this.withDerived({ ...this.snap, ...patch, ...(pending ? { pendingNotices: pending } : {}) });
     for (const fn of this.listeners) fn();
     for (const m of fresh) this.emit({ type: 'milestone', milestone: m });
@@ -329,9 +337,11 @@ export class Game {
       // 절전·탭 정지: 탭을 닫았다 연 것과 같은 규칙(최대 1시간). 아직 안 닫은 알림이 있으면 더한다
       const r = applyOffline(this.snap.state, realSec, this.deps.wallNow());
       const prev = this.snap.offline;
-      const offline = r.gained.gt(0)
-        ? { seconds: (prev?.seconds ?? 0) + r.appliedSec, gained: (prev?.gained ?? D(0)).add(r.gained) }
-        : prev;
+      const songs = r.state.songsCompleted - this.snap.state.songsCompleted;
+      const offline =
+        r.gained.gt(0) || songs > 0
+          ? { seconds: (prev?.seconds ?? 0) + r.appliedSec, gained: (prev?.gained ?? D(0)).add(r.gained), songs: (prev?.songs ?? 0) + songs }
+          : prev;
       this.commit(r.state, { offline });
     } else {
       // 열어 둔 탭은(숨겨져 타이머가 늦어져도) 플레이 중: 1초 이하로 나눠 진행한다
