@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { D } from '../core/num';
-import { initialPad, initialState } from '../core/state';
+import { songGoal } from '../core/song';
+import { initialPad, initialState, type GameState } from '../core/state';
 import { exportCode } from '../save/code';
 import { SAVE_VERSION } from '../save/serialize';
 import { SAVE_KEY, saveGame } from '../save/storage';
@@ -393,5 +394,65 @@ describe('Game', () => {
     game.dispatch({ type: 'completeSong' });
     expect(fn).toHaveBeenCalledTimes(1);
     expect(fn).toHaveBeenCalledWith({ type: 'songComplete' });
+  });
+});
+
+describe('Game 자동 곡 완성', () => {
+  /** 앨범 1장 발매(자동 곡 완성 해금)·켜짐·목표를 넘긴 상태 */
+  function autoReady(): GameState {
+    const s0 = initialState();
+    const s: GameState = {
+      ...s0,
+      albumsReleased: 1,
+      autoComplete: { enabled: true, minPoints: 1 },
+      pad: { combo: 3, lastTapBeat: 4, lastOnBeat: 4 },
+    };
+    return { ...s, songEarned: songGoal(s).mul(2), notes: D(5) };
+  }
+
+  it('step의 자동 완성: 새 곡 기준점·탭 표시 초기화·songComplete 알림 한 번', () => {
+    const storage = memoryStorage();
+    saveGame(storage, autoReady(), 1_000_000);
+    const { game, clock } = setup(storage, 1_000_000); // 같은 시각에 열어 오프라인 없음
+    // 열자마자 아직 곡이 안 바뀐 상태여야 한다(저장된 상태는 tick 전)
+    const events: string[] = [];
+    game.onEvent((e) => events.push(e.type));
+    game.dispatch({ type: 'tap' });
+    clock.perf += 1000;
+    const before = game.getSnapshot().state.song.index;
+    game.step();
+    const snap = game.getSnapshot();
+    expect(snap.state.song.index).toBe(before + 1);
+    expect(snap.state.songsCompleted).toBe(1);
+    expect(snap.beatOriginMs).toBe(clock.perf);
+    expect(snap.lastTap).toBeNull();
+    expect(snap.state.pad).toEqual(initialPad());
+    expect(events.filter((e) => e === 'songComplete')).toHaveLength(1);
+  });
+
+  it('잠자기 공백 중 자동 완성도 같은 처리', () => {
+    const storage = memoryStorage();
+    saveGame(storage, autoReady(), 1_000_000);
+    const { game, clock } = setup(storage, 1_000_000);
+    const events: string[] = [];
+    game.onEvent((e) => events.push(e.type));
+    clock.perf += 3 * 3600 * 1000;
+    game.step();
+    const snap = game.getSnapshot();
+    expect(snap.state.songsCompleted).toBeGreaterThan(0);
+    expect(snap.beatOriginMs).toBe(clock.perf);
+    expect(snap.lastTap).toBeNull();
+    expect(events.filter((e) => e === 'songComplete')).toHaveLength(1);
+  });
+
+  it('다시 열 때의 오프라인 중 자동 완성: 곡이 바뀌고 패드 기억이 비워진다', () => {
+    const storage = memoryStorage();
+    saveGame(storage, autoReady(), 1_000_000);
+    const { game, clock } = setup(storage, 1_000_000 + 100_000);
+    const snap = game.getSnapshot();
+    expect(snap.state.songsCompleted).toBe(1);
+    expect(snap.state.song.index).toBe(1);
+    expect(snap.state.pad).toEqual(initialPad());
+    expect(snap.beatOriginMs).toBe(clock.perf);
   });
 });

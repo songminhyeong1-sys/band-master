@@ -22,11 +22,11 @@ export interface OfflineResult {
   gained: Decimal;
 }
 
-export function applyOffline(s: GameState, elapsedSec: number): OfflineResult {
+export function applyOffline(s: GameState, elapsedSec: number, nowWall?: number): OfflineResult {
   if (!Number.isFinite(elapsedSec) || elapsedSec <= 0) return { state: s, appliedSec: 0, gained: D(0) };
   const sec = Math.min(elapsedSec, offlineCapSec(s));
   const steps = Math.min(MAX_OFFLINE_STEPS, Math.max(1, Math.ceil(sec / 10)));
   let st = s;
-  for (let i = 0; i < steps; i++) st = tick(st, sec / steps);
+  for (let i = 0; i < steps; i++) st = tick(st, sec / steps, nowWall);
   return { state: st, appliedSec: sec, gained: st.totalEarned.sub(s.totalEarned) };
 }

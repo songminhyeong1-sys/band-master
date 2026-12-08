@@ -76,8 +76,9 @@ export class Game {
     let state = loaded.state;
     let offline: OfflineReport | null = null;
     if (loaded.savedAt !== null) {
-      const r = applyOffline(state, (deps.wallNow() - loaded.savedAt) / 1000);
-      state = r.state;
+      const r = applyOffline(state, (deps.wallNow() - loaded.savedAt) / 1000, deps.wallNow());
+      // 오프라인 중 자동 곡 완성으로 곡이 바뀌었으면 패드 기억을 비운다(기준점은 아래에서 지금으로 잡힌다)
+      state = r.state.song.index !== state.song.index ? { ...r.state, pad: initialPad() } : r.state;
       if (r.appliedSec > 0) offline = { seconds: r.appliedSec, gained: r.gained };
     }
     this.lastPerf = deps.perfNow();
@@ -132,6 +133,22 @@ export class Game {
     this.set({ beatOriginMs: ms, state: { ...this.snap.state, pad: initialPad() } });
   }
 
+  /**
+   * 상태를 바꾼다. 곡 번호가 바뀌었으면(수동·자동 곡 완성 공통) 새 곡은 1마디 1박부터:
+   * BPM이 바뀌므로 상태·기준점·탭 표시를 한 번의 set으로 바꾸고, 저장한 뒤 songComplete 알림을 보낸다.
+   * 알림이 두 번 가면 첫 스냅샷이 새 BPM에 옛 기준점을 담기 때문이다. 곡이 바뀌었는지를 돌려준다.
+   */
+  private commit(next: GameState, patch: Partial<Snapshot> = {}): boolean {
+    if (next.song.index === this.snap.state.song.index) {
+      this.set({ ...patch, state: next });
+      return false;
+    }
+    this.set({ ...patch, state: { ...next, pad: initialPad() }, lastTap: null, beatOriginMs: this.deps.perfNow() });
+    this.save();
+    this.emit({ type: 'songComplete' });
+    return true;
+  }
+
   private set(patch: Partial<Snapshot>): void {
     this.snap = { ...this.snap, ...patch };
     for (const fn of this.listeners) fn();
@@ -163,11 +180,8 @@ export class Game {
       case 'completeSong': {
         const next = completeSong(s, this.deps.wallNow());
         if (next === s) return;
-        // 곡이 실제로 바뀌었을 때만: 새 곡은 1마디 1박부터(BPM이 바뀌므로 기준점을 다시 잡는다)
-        // 알림이 두 번 가면 첫 스냅샷이 새 BPM에 옛 기준점을 담으므로 한 번에 바꾼다
-        this.set({ state: { ...next, pad: initialPad() }, lastTap: null, beatOriginMs: this.deps.perfNow() });
-        this.save();
-        this.emit({ type: 'songComplete' });
+        // 곡이 실제로 바뀌었을 때만(상태·기준점·저장·알림은 commit이 한꺼번에 처리)
+        this.commit(next);
         return;
       }
       case 'importCode':
@@ -200,17 +214,17 @@ export class Game {
     this.lastPerf = now;
     if (realSec > SLEEP_GAP_SEC) {
       // 절전·탭 정지: 탭을 닫았다 연 것과 같은 규칙(최대 1시간). 아직 안 닫은 알림이 있으면 더한다
-      const r = applyOffline(this.snap.state, realSec);
+      const r = applyOffline(this.snap.state, realSec, this.deps.wallNow());
       const prev = this.snap.offline;
       const offline = r.gained.gt(0)
         ? { seconds: (prev?.seconds ?? 0) + r.appliedSec, gained: (prev?.gained ?? D(0)).add(r.gained) }
         : prev;
-      this.set({ state: r.state, offline });
+      this.commit(r.state, { offline });
     } else {
       // 열어 둔 탭은(숨겨져 타이머가 늦어져도) 플레이 중: 1초 이하로 나눠 진행한다
       let st = this.snap.state;
-      for (let left = realSec * this.snap.speed; left > 0; left -= 1) st = tick(st, Math.min(1, left));
-      if (st !== this.snap.state) this.set({ state: st });
+      for (let left = realSec * this.snap.speed; left > 0; left -= 1) st = tick(st, Math.min(1, left), this.deps.wallNow());
+      if (st !== this.snap.state) this.commit(st);
     }
     // 벽시계가 뒤로 갔을 때도(elapsed < 0) 저장해 기준 시각을 다시 잡는다
     const elapsed = this.deps.wallNow() - this.lastSaveWall;

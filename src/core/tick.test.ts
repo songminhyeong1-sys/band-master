@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { D } from './num';
+import { songGoal } from './song';
 import { initialState, type GameState } from './state';
 import { tick } from './tick';
 
@@ -21,5 +23,23 @@ describe('tick', () => {
   it('결과가 깨지면 이전 상태 유지', () => {
     const s0 = drums(NaN);
     expect(tick(s0, 1)).toBe(s0);
+  });
+});
+
+describe('tick과 자동화', () => {
+  it('생산한 음표로 같은 tick에서 매니저가 산다', () => {
+    const s0 = { ...initialState(), songsCompleted: 5 };
+    const s = tick({ ...s0, owned: { ...s0.owned, drums: 10 }, notes: D(0) }, 20); // 5/초 × 20 = 100 ♪ → 드럼 10대 다음 가격 61
+    expect(s.owned.drums).toBeGreaterThan(10);
+  });
+  it('자동 곡 완성은 nowWall이 있을 때만', () => {
+    let s0: GameState = {
+      ...initialState(),
+      albumsReleased: 1,
+      autoComplete: { enabled: true, minPoints: 1 },
+    };
+    s0 = { ...s0, songEarned: songGoal(s0).mul(4) };
+    expect(tick(s0, 1).songsCompleted).toBe(0);
+    expect(tick(s0, 1, 99).songsCompleted).toBe(1);
   });
 });
