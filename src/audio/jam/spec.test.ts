@@ -29,8 +29,12 @@ describe('jamSpec', () => {
     const s = { ...initialState(), genre: 'funk' as const };
     const spec = jamSpec(s);
     expect(spec.genre).toBe('rock');
+    // 곡 0: funk 숙련도 0이면 rock-pop, 6이면 rock-aeolian(락 진행표에서 funk 숙련도로 고른다)
+    expect(spec.progression.id).toBe('rock-pop');
     const hi = { ...s, mastery: { ...s.mastery, funk: 6 } };
-    expect(jamSpec(hi).progression).toEqual(songMusicOf(hi).progression);
+    expect(jamSpec(hi).progression.id).toBe('rock-aeolian');
+    // rock 숙련도는 funk 곡의 진행에 영향을 주지 않는다
+    expect(jamSpec({ ...s, mastery: { ...s.mastery, rock: 6 } }).progression.id).toBe('rock-pop');
     expect(spec.seed).toBe(jamSpec({ ...initialState(), genre: 'rock' }).seed);
   });
   it('blues + 숙련도 6이면 tier 6 진행이 나올 수 있다', () => {

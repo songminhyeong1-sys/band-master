@@ -69,11 +69,7 @@ describe('runManagers', () => {
     expect(s.owned.bass).toBe(0);
     expect(s.owned.drums).toBeGreaterThan(0);
   });
-  it('가격이 같으면 INSTRUMENT_IDS 순서(드럼이 먼저)', () => {
-    // 드럼 가격이 베이스와 같아지도록 맞추기 어려우므로 가격 규칙만 확인: 돈이 정확히 드럼 한 대치면 드럼만
-    const s = runManagers(base(5, 15));
-    expect(s.owned).toMatchObject({ drums: 1, bass: 0 });
-  });
+  // 같은 가격 규칙(INSTRUMENT_IDS 앞 순서)은 automation.tie.test.ts에서 가격이 정말 같은 악기 표로 확인한다
   it('한 번에 MANAGER_MAX_BUYS_PER_TICK개까지만', () => {
     const s = runManagers(base(5, 1e30));
     expect(s.owned.drums + s.owned.bass).toBe(MANAGER_MAX_BUYS_PER_TICK);
