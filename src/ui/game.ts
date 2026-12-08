@@ -3,15 +3,23 @@
  * 화면 행동(dispatch)을 core 함수로 옮긴다. React는 subscribe/getSnapshot으로 읽는다.
  * 시계는 밖에서 받는다(perfNow = 박자 판정용, wallNow = 저장 시각용) — 테스트에서 가짜 시계를 넣는다.
  */
+import type { GameGenreId } from '../content/genreRules';
 import type { InstrumentId } from '../content/instruments';
+import type { Milestone } from '../content/milestones';
+import type { PedalId } from '../content/pedals';
+import { releaseAlbum } from '../core/album';
 import { beatMs, nearestBeat } from '../core/beat';
 import { buyInstrument, buyUpgrade } from '../core/buy';
 import { looperGain, recordTap, rollLooper } from '../core/looper';
 import { D, type Decimal } from '../core/num';
+import { buyPedal, equipPedal, unequipPedal } from '../core/pedals';
+
 import { completeSong } from '../core/song';
-import { addNotes, initialPad, type GameState } from '../core/state';
+import { addNotes, initialPad, normalizeMinPoints, type GameState, type ManagerId } from '../core/state';
 import { tap, type TapResult } from '../core/tap';
 import { tick } from '../core/tick';
+import { buyNode } from '../core/tree';
+import { isGenreUnlocked, newMilestones } from '../core/unlocks';
 import { exportCode, importCode } from '../save/code';
 import { applyOffline } from '../save/offline';
 import { SaveError } from '../save/serialize';
@@ -52,6 +60,8 @@ export interface Snapshot {
   looperActive: boolean;
   /** 반복 중인 녹음의 클릭 수(state.looper.loop 길이) */
   looperBeats: number;
+  /** 아직 안 닫은 새 마일스톤 알림(앞에서부터 하나씩 dismissNotice) */
+  pendingNotices: Milestone[];
 }
 
 export type Action =
@@ -61,11 +71,27 @@ export type Action =
   | { type: 'completeSong' }
   | { type: 'importCode'; code: string }
   | { type: 'dismissOffline' }
+  | { type: 'chooseGenre'; genre: GameGenreId }
+  | { type: 'buyNode'; id: string }
+  | { type: 'buyPedal'; id: PedalId }
+  | { type: 'equipPedal'; id: PedalId }
+  | { type: 'unequipPedal'; id: PedalId }
+  | { type: 'toggleManager'; id: ManagerId; on: boolean }
+  | { type: 'setAutoComplete'; enabled: boolean; minPoints: number }
+  | { type: 'releaseAlbum' }
+  | { type: 'dismissEnding' }
+  | { type: 'dismissNotice' }
+  | { type: 'devAdd'; what: 'cp' | 'fans' | 'songs' | 'albums'; amount: number }
   | { type: 'devAddNotes'; amount: number }
   | { type: 'devSpeed'; speed: number };
 
 /** 소리 등 화면 밖에서 듣는 알림. 상태가 실제로 바뀐 경우에만 보낸다 */
-export type GameEvent = { type: 'tap'; result: TapResult } | { type: 'purchase' } | { type: 'songComplete' };
+export type GameEvent =
+  | { type: 'tap'; result: TapResult }
+  | { type: 'purchase' }
+  | { type: 'songComplete' }
+  | { type: 'milestone'; milestone: Milestone }
+  | { type: 'albumRelease' };
 
 export class Game {
   private readonly deps: GameDeps;
@@ -101,6 +127,8 @@ export class Game {
       saveIssue: loaded.source === 'newer' || loaded.source === 'unavailable' ? loaded.source : null,
       looperActive: false,
       looperBeats: 0,
+      // 불러오는 동안(오프라인 진행) 새로 닿은 마일스톤은 알림 목록에만 쌓는다(이벤트는 보내지 않음)
+      pendingNotices: newMilestones(loaded.state, state),
     };
     this.snap = this.withDerived(this.snap);
   }
@@ -123,7 +151,14 @@ export class Game {
   }
 
   private emit(e: GameEvent): void {
-    for (const fn of this.eventListeners) fn(e);
+    // 듣는 쪽(소리 등)이 던져도 다른 듣는 쪽과 게임은 계속 돈다
+    for (const fn of this.eventListeners) {
+      try {
+        fn(e);
+      } catch (err) {
+        console.warn('게임 이벤트 듣는 쪽에서 오류', err);
+      }
+    }
   }
 
   perfNow(): number {
@@ -164,9 +199,17 @@ export class Game {
     return { ...snap, looperActive: loop.length > 0, looperBeats: loop.length };
   }
 
-  private set(patch: Partial<Snapshot>): void {
-    this.snap = this.withDerived({ ...this.snap, ...patch });
+  /**
+   * 스냅숏을 바꾼다. 상태가 바뀌면 새로 닿은 마일스톤을 알림 목록에 쌓고 milestone 이벤트를 보낸다
+   * (동작·step·오프라인 모두 여기를 지난다). quiet는 세이브 코드 불러오기처럼 진행이 아닌 교체용.
+   */
+  private set(patch: Partial<Snapshot>, quiet = false): void {
+    const prev = this.snap.state;
+    const fresh = !quiet && patch.state && patch.state !== prev ? newMilestones(prev, patch.state) : [];
+    const pending = fresh.length > 0 ? [...(patch.pendingNotices ?? this.snap.pendingNotices), ...fresh] : patch.pendingNotices;
+    this.snap = this.withDerived({ ...this.snap, ...patch, ...(pending ? { pendingNotices: pending } : {}) });
     for (const fn of this.listeners) fn();
+    for (const m of fresh) this.emit({ type: 'milestone', milestone: m });
   }
 
   dispatch(a: Action): void {
@@ -202,12 +245,62 @@ export class Game {
         this.commit(next);
         return;
       }
+      case 'chooseGenre':
+        if (isGenreUnlocked(s, a.genre) && s.nextGenre !== a.genre) this.set({ state: { ...s, nextGenre: a.genre } });
+        return;
+      case 'buyNode':
+      case 'buyPedal': {
+        const next = a.type === 'buyNode' ? buyNode(s, a.id) : buyPedal(s, a.id);
+        if (next === s) return;
+        this.set({ state: next });
+        this.emit({ type: 'purchase' });
+        return;
+      }
+      case 'equipPedal':
+      case 'unequipPedal': {
+        const next = a.type === 'equipPedal' ? equipPedal(s, a.id) : unequipPedal(s, a.id);
+        if (next !== s) this.set({ state: next });
+        return;
+      }
+      case 'toggleManager':
+        if (s.managers[a.id] !== a.on) this.set({ state: { ...s, managers: { ...s.managers, [a.id]: a.on } } });
+        return;
+      case 'setAutoComplete': {
+        // 환경설정이라 이상한 값은 고쳐 받는다(1 이상 정수, 숫자가 아니면 이전 값)
+        const minPoints = normalizeMinPoints(a.minPoints, s.autoComplete.minPoints);
+        this.set({ state: { ...s, autoComplete: { enabled: a.enabled === true, minPoints } } });
+        return;
+      }
+      case 'releaseAlbum': {
+        const next = releaseAlbum(s, this.deps.wallNow());
+        if (next === s) return;
+        // 곡도 바뀌므로 곡 완성과 같은 경로(기준점·저장·songComplete)를 탄 뒤 앨범 알림
+        this.commit(next);
+        this.emit({ type: 'albumRelease' });
+        return;
+      }
+      case 'dismissEnding':
+        if (!s.endingSeen) this.set({ state: { ...s, endingSeen: true } });
+        return;
+      case 'dismissNotice':
+        if (this.snap.pendingNotices.length > 0) this.set({ pendingNotices: this.snap.pendingNotices.slice(1) });
+        return;
+      case 'devAdd': {
+        const n = a.amount;
+        if (!Number.isFinite(n) || n <= 0) return;
+        const whole = Math.floor(n);
+        if (a.what === 'cp') this.set({ state: { ...s, compositionPoints: s.compositionPoints.add(n) } });
+        else if (a.what === 'fans') this.set({ state: { ...s, fans: s.fans.add(n) } });
+        else if (a.what === 'songs') this.set({ state: { ...s, songsCompleted: s.songsCompleted + whole } });
+        else this.set({ state: { ...s, albumsReleased: s.albumsReleased + whole } });
+        return;
+      }
       case 'importCode':
         try {
           const r = importCode(a.code);
           // 저장소가 아예 막혀 있으면 '사용 불가'를 유지한다(저장 실패로 바뀌어 용량 안내가 뜨지 않게)
           const issue = this.snap.saveIssue === 'unavailable' ? 'unavailable' : null;
-          this.set({ state: { ...r.state, pad: initialPad() }, importError: null, offline: null, saveIssue: issue });
+          this.set({ state: { ...r.state, pad: initialPad() }, importError: null, offline: null, saveIssue: issue, pendingNotices: [] }, true);
           this.save(true);
         } catch (e) {
           this.set({ importError: e instanceof SaveError ? e.message : '세이브 코드를 읽지 못했습니다' });

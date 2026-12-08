@@ -3,6 +3,7 @@
  */
 import { GENRES, songMusic, type GenreId, type ProgressionDef } from '../../content/genres';
 import { INSTRUMENT_IDS, type InstrumentId } from '../../content/instruments';
+import { songMusicOf } from '../../core/song';
 import type { GameState } from '../../core/state';
 import { hashSeed } from '../../core/rng';
 import { levelOf, type Level } from './types';
@@ -18,11 +19,16 @@ export interface JamSpec {
   seed: number;
 }
 
-/** 게임 상태 → 잼 구성. 장르는 계획 3 전까지 'rock'(override로 바꿀 수 있음, 개발 도구용), 숙련도 0 */
+/**
+ * 게임 상태 → 잼 구성. 장르·키·진행은 곡 기록과 같은 규칙(songMusicOf)을 쓴다.
+ * override(개발 도구)로 다른 음악 장르를 고르면 그 장르로 곡 음악을 다시 계산한다(숙련도는 그 장르 몫).
+ */
 export function jamSpec(s: GameState, override?: { genre?: GenreId }): JamSpec {
-  const genre: GenreId = override?.genre ?? 'rock';
-  if (!GENRES[genre]) throw new Error(`모르는 장르: ${genre}`);
-  const music = songMusic(s.song.index, genre, 0);
+  const og = override?.genre;
+  if (og !== undefined && !GENRES[og]) throw new Error(`모르는 장르: ${og}`);
+  const base = songMusicOf(s);
+  const music = og !== undefined && og !== base.genre ? songMusic(s.song.index, og, s.mastery[og]) : base;
+  const genre = music.genre;
   const levels = {} as Record<InstrumentId, Level>;
   for (const id of INSTRUMENT_IDS) levels[id] = levelOf(s.owned[id]);
   return {

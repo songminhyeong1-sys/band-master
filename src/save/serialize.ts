@@ -13,6 +13,7 @@ import {
   initialPad,
   initialState,
   isStateFinite,
+  normalizeMinPoints,
   type GameState,
   type ManagerId,
   type Owned,
@@ -203,7 +204,7 @@ export function fromJSON(text: string): { state: GameState; savedAt: number | nu
     nextGenre: genreOr(s.nextGenre, 'rock'),
     mastery: readCounts(GAME_GENRE_IDS, s.mastery),
     managers: Object.fromEntries(managerIds.map((id) => [id, bool(managersRaw[id], true)])) as Record<ManagerId, boolean>,
-    autoComplete: { enabled: bool(autoRaw.enabled, false), minPoints: num(autoRaw.minPoints, 1) },
+    autoComplete: { enabled: bool(autoRaw.enabled, false), minPoints: normalizeMinPoints(autoRaw.minPoints) },
     // 루퍼는 박자 기준점에 묶여 있으므로 늘 초깃값
     looper: initialLooper(),
     history: readHistory(s.history),

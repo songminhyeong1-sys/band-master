@@ -387,7 +387,8 @@ describe('Game', () => {
   it('onEvent: 곡이 실제로 바뀐 경우만 songComplete를 알린다', () => {
     const { game } = setup();
     const fn = vi.fn();
-    game.onEvent(fn);
+    // 곡 1 완성은 선곡 마일스톤도 열므로 songComplete만 걸러서 센다
+    game.onEvent((e) => e.type === 'songComplete' && fn(e));
     game.dispatch({ type: 'completeSong' }); // 목표 미달: 안 바뀜
     expect(fn).not.toHaveBeenCalled();
     game.dispatch({ type: 'devAddNotes', amount: 1e30 });
@@ -499,5 +500,165 @@ describe('Game 루퍼', () => {
     clock.perf += 3 * 3600 * 1000;
     game.step();
     expect(game.getSnapshot().state.notes.toNumber()).toBe(before);
+  });
+});
+
+
+describe('Game 진행 동작', () => {
+  /** 상태를 저장해 둔 채 같은 시각에 연다(오프라인 없음) */
+  function from(patch: Partial<GameState>) {
+    const storage = memoryStorage();
+    saveGame(storage, { ...initialState(), ...patch }, 1_000_000);
+    return setup(storage, 1_000_000);
+  }
+
+  it('chooseGenre: 열린 장르만 nextGenre가 된다', () => {
+    const { game } = from({ songsCompleted: 1 });
+    game.dispatch({ type: 'chooseGenre', genre: 'blues' });
+    expect(game.getSnapshot().state.nextGenre).toBe('blues');
+    game.dispatch({ type: 'chooseGenre', genre: 'jazz' }); // 앨범 3장 필요
+    expect(game.getSnapshot().state.nextGenre).toBe('blues');
+  });
+
+  it('buyNode: 포인트를 쓰고 노드를 얻는다(purchase 알림), 못 사면 그대로', () => {
+    const { game } = from({ compositionPoints: D(10) });
+    const fn = vi.fn();
+    game.onEvent(fn);
+    game.dispatch({ type: 'buyNode', id: 'nope' });
+    expect(fn).not.toHaveBeenCalled();
+    const root = game.getSnapshot().state;
+    game.dispatch({ type: 'buyNode', id: 't-pad1' });
+    const st = game.getSnapshot().state;
+    expect(st.tree).toContain('t-pad1');
+    expect(st.compositionPoints.lt(root.compositionPoints)).toBe(true);
+    expect(fn).toHaveBeenCalledWith({ type: 'purchase' });
+  });
+
+  it('buyPedal·equipPedal·unequipPedal', () => {
+    const { game } = from({ albumsReleased: 1, fans: D(100) });
+    game.dispatch({ type: 'buyPedal', id: 'overdrive' });
+    expect(game.getSnapshot().state.pedals.overdrive).toBe(1);
+    expect(game.getSnapshot().state.fans.lt(100)).toBe(true);
+    game.dispatch({ type: 'equipPedal', id: 'overdrive' });
+    expect(game.getSnapshot().state.equipped).toEqual(['overdrive']);
+    game.dispatch({ type: 'unequipPedal', id: 'overdrive' });
+    expect(game.getSnapshot().state.equipped).toEqual([]);
+  });
+
+  it('toggleManager·dismissEnding', () => {
+    const { game } = setup();
+    game.dispatch({ type: 'toggleManager', id: 'managerLead', on: false });
+    expect(game.getSnapshot().state.managers.managerLead).toBe(false);
+    game.dispatch({ type: 'dismissEnding' });
+    expect(game.getSnapshot().state.endingSeen).toBe(true);
+  });
+
+  it('setAutoComplete: minPoints는 1 이상 정수로 고치고, NaN·무한대는 이전 값을 지킨다', () => {
+    const { game } = setup();
+    const auto = () => game.getSnapshot().state.autoComplete;
+    game.dispatch({ type: 'setAutoComplete', enabled: true, minPoints: 7.9 });
+    expect(auto()).toEqual({ enabled: true, minPoints: 7 });
+    game.dispatch({ type: 'setAutoComplete', enabled: true, minPoints: 0 });
+    expect(auto().minPoints).toBe(1);
+    game.dispatch({ type: 'setAutoComplete', enabled: true, minPoints: 5 });
+    game.dispatch({ type: 'setAutoComplete', enabled: false, minPoints: NaN });
+    expect(auto()).toEqual({ enabled: false, minPoints: 5 });
+    game.dispatch({ type: 'setAutoComplete', enabled: true, minPoints: Infinity });
+    expect(auto().minPoints).toBe(5);
+  });
+
+  it('devAdd: 포인트·팬·곡·앨범', () => {
+    const { game } = setup();
+    game.dispatch({ type: 'devAdd', what: 'cp', amount: 5 });
+    game.dispatch({ type: 'devAdd', what: 'fans', amount: 3 });
+    game.dispatch({ type: 'devAdd', what: 'songs', amount: 4 });
+    game.dispatch({ type: 'devAdd', what: 'albums', amount: 2 });
+    const st = game.getSnapshot().state;
+    expect([st.compositionPoints.toNumber(), st.fans.toNumber(), st.songsCompleted, st.albumsReleased]).toEqual([5, 3, 4, 2]);
+  });
+
+  it('releaseAlbum: 곡이 바뀌어 기준점·songComplete, 이어서 albumRelease, 팬을 받는다', () => {
+    const { game, clock } = from({
+      songsCompleted: 10,
+      album: { songs: 10, pointsEarned: D(36), genresUsed: ['rock'] },
+    });
+    const events: string[] = [];
+    game.onEvent((e) => events.push(e.type));
+    clock.perf = 20_000;
+    game.dispatch({ type: 'releaseAlbum' });
+    const snap = game.getSnapshot();
+    expect(snap.state.albumsReleased).toBe(1);
+    expect(snap.state.fans.gt(0)).toBe(true);
+    expect(snap.beatOriginMs).toBe(20_000);
+    expect(events.filter((e) => e !== 'milestone')).toEqual(['songComplete', 'albumRelease']);
+    game.dispatch({ type: 'releaseAlbum' }); // 조건 미달: 아무 일 없음
+    expect(events.filter((e) => e === 'albumRelease')).toHaveLength(1);
+  });
+
+  it('곡 4 → 5 완성: milestone 알림 한 번, pendingNotices에 쌓이고 dismissNotice로 지운다', () => {
+    const { game } = from({ songsCompleted: 4 });
+    const ms: string[] = [];
+    game.onEvent((e) => e.type === 'milestone' && ms.push(e.milestone.text));
+    game.dispatch({ type: 'devAddNotes', amount: 1e30 });
+    game.dispatch({ type: 'completeSong' });
+    expect(ms).toHaveLength(1);
+    expect(game.getSnapshot().pendingNotices).toHaveLength(1);
+    expect(game.getSnapshot().pendingNotices[0].text).toBe(ms[0]);
+    game.dispatch({ type: 'dismissNotice' });
+    expect(game.getSnapshot().pendingNotices).toHaveLength(0);
+    game.dispatch({ type: 'dismissNotice' }); // 비어 있어도 안전
+  });
+
+  it('devAdd로 곡 수가 문턱을 넘어도 milestone이 난다', () => {
+    const { game } = setup();
+    const fn = vi.fn();
+    game.onEvent((e) => e.type === 'milestone' && fn());
+    game.dispatch({ type: 'devAdd', what: 'songs', amount: 3 }); // 선곡(1), 루퍼(3)
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(game.getSnapshot().pendingNotices).toHaveLength(2);
+  });
+
+  it('세이브 코드를 불러올 때는 milestone을 보내지 않고 알림을 비운다', () => {
+    const { game } = setup();
+    const fn = vi.fn();
+    game.onEvent(fn);
+    game.dispatch({ type: 'importCode', code: exportCode({ ...initialState(), songsCompleted: 8 }, 1) });
+    expect(fn).not.toHaveBeenCalled();
+    expect(game.getSnapshot().pendingNotices).toEqual([]);
+  });
+
+  it('자동 완성(step)으로 곡이 바뀌면 기준점이 바뀌고 songComplete·milestone 알림', () => {
+    const s: GameState = { ...initialState(), albumsReleased: 1, autoComplete: { enabled: true, minPoints: 1 } };
+    const { game, clock } = from({ ...s, songEarned: songGoal(s).mul(2), notes: D(5) });
+    const events: string[] = [];
+    game.onEvent((e) => events.push(e.type));
+    clock.perf += 1000;
+    game.step();
+    expect(game.getSnapshot().beatOriginMs).toBe(clock.perf);
+    expect(events).toContain('songComplete');
+    expect(events).toContain('milestone'); // 곡 1 = 선곡
+  });
+
+  it('불러오는 동안(오프라인) 닿은 마일스톤은 알림 목록에만 쌓인다', () => {
+    const s: GameState = { ...initialState(), albumsReleased: 1, autoComplete: { enabled: true, minPoints: 1 } };
+    const storage = memoryStorage();
+    saveGame(storage, { ...s, songEarned: songGoal(s).mul(2), notes: D(5) }, 1_000_000);
+    const { game } = setup(storage, 1_010_000);
+    expect(game.getSnapshot().state.songsCompleted).toBeGreaterThan(0);
+    expect(game.getSnapshot().pendingNotices.length).toBeGreaterThan(0);
+  });
+
+  it('이벤트 듣는 쪽이 던져도 다음 듣는 쪽은 호출되고 dispatch는 던지지 않는다', () => {
+    const { game } = setup();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const second = vi.fn();
+    game.onEvent(() => {
+      throw new Error('boom');
+    });
+    game.onEvent(second);
+    expect(() => game.dispatch({ type: 'tap' })).not.toThrow();
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

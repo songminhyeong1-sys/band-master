@@ -107,6 +107,16 @@ function wrap(state: unknown): string {
 }
 
 describe('진행 시스템 칸의 저장', () => {
+  it('autoComplete.minPoints는 던지지 않고 1 이상 정수로 고쳐 읽는다', () => {
+    const read = (minPoints: unknown) => fromJSON(wrap({ autoComplete: { enabled: true, minPoints } })).state.autoComplete.minPoints;
+    expect(read(3.8)).toBe(3);
+    expect(read(0)).toBe(1);
+    expect(read(-5)).toBe(1);
+    expect(read('x')).toBe(1);
+    expect(read(null)).toBe(1);
+    expect(read(undefined)).toBe(1);
+  });
+
   it('옛 세이브(새 칸 없음)를 읽으면 모두 초깃값', () => {
     const { state } = fromJSON(wrap({ notes: '10', songsCompleted: 2 }));
     const init = initialState();

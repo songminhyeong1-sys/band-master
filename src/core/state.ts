@@ -147,6 +147,12 @@ export function initialState(): GameState {
   };
 }
 
+/** 자동 곡 완성 최소 포인트 정규화: 1 이상 정수. 숫자가 아니거나 유한하지 않으면 fallback(이전 값) */
+export function normalizeMinPoints(v: unknown, fallback = 1): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.max(1, Math.floor(v));
+}
+
 /** 번 음표를 음표·이번 곡·전체 누적에 더한다 */
 export function addNotes(s: GameState, amount: Decimal): GameState {
   return {
