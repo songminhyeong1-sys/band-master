@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { D } from '../core/num';
+import { initialState, type GameState } from '../core/state';
+import { SAVE_VERSION, SaveError, fromJSON, toJSON } from './serialize';
+
+function sample(): GameState {
+  const s = initialState();
+  return {
+    ...s,
+    notes: D('1.5e45'),
+    songEarned: D(1234.5),
+    totalEarned: D('2e50'),
+    owned: { ...s.owned, drums: 12, bass: 3 },
+    upgrades: ['pad-1', 'drums-x2'],
+    compositionPoints: D(7),
+    songsCompleted: 2,
+    song: { index: 2, bpm: 104 },
+    pad: { combo: 5, lastSlot: 40, lastOnBeat: 10 },
+    playTimeSec: 3600,
+  };
+}
+
+describe('toJSON / fromJSON', () => {
+  it('왕복하면 같은 내용(패드 기억은 초기화)', () => {
+    const text = toJSON(sample(), 1000);
+    const { state, savedAt } = fromJSON(text);
+    expect(savedAt).toBe(1000);
+    expect(toJSON(state, 1000)).toBe(text);
+    expect(state.pad).toEqual(initialState().pad);
+    expect(state.notes.toString()).toBe(D('1.5e45').toString());
+  });
+  it('빠진 칸은 기본값으로 채운다', () => {
+    const text = JSON.stringify({ version: SAVE_VERSION, savedAt: 5, state: { notes: '10' } });
+    const { state } = fromJSON(text);
+    expect(state.notes.toNumber()).toBe(10);
+    expect(state.upgrades).toEqual([]);
+    expect(state.owned.drums).toBe(0);
+  });
+  it('JSON이 아니면 SaveError', () => {
+    expect(() => fromJSON('{깨짐')).toThrow(SaveError);
+  });
+  it('더 새 버전이면 SaveError', () => {
+    const text = JSON.stringify({ version: SAVE_VERSION + 1, savedAt: 0, state: {} });
+    expect(() => fromJSON(text)).toThrow(SaveError);
+  });
+  it('숫자가 NaN이면 SaveError', () => {
+    const text = JSON.stringify({ version: SAVE_VERSION, savedAt: 0, state: { notes: 'NaN' } });
+    expect(() => fromJSON(text)).toThrow(SaveError);
+  });
+  it('숫자 문자열이 엉망이면 SaveError', () => {
+    const text = JSON.stringify({ version: SAVE_VERSION, savedAt: 0, state: { notes: 'abc' } });
+    expect(() => fromJSON(text)).toThrow(SaveError);
+  });
+});
