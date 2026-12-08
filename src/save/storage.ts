@@ -27,20 +27,56 @@ function isReadable(text: string): boolean {
   }
 }
 
-/** 저장하면 true. 저장소 오류(꽉 참·막힘)는 던지지 않고 false */
-export function saveGame(storage: Storage, s: GameState, now: number): boolean {
-  if (!isStateFinite(s)) return false;
+export type SaveResult = 'ok' | 'failed' | 'newer';
+
+/**
+ * 저장하면 'ok'. 저장소 오류(꽉 참·막힘)는 던지지 않고 'failed'.
+ * 현재 저장이 더 새 버전이면 아무것도 쓰지 않고 'newer'(다른 탭의 새 버전 진행을 지킨다)
+ */
+export function saveGame(storage: Storage, s: GameState, now: number): SaveResult {
+  if (!isStateFinite(s)) return 'failed';
   try {
     const prev = storage.getItem(SAVE_KEY);
     if (prev !== null) {
+      if (isNewer(prev)) return 'newer';
       // 읽을 수 없는 저장은 덮어쓰기 전에 따로 보존한다
       if (isReadable(prev)) storage.setItem(BACKUP_KEY, prev);
       else storage.setItem(BROKEN_KEY, prev);
     }
     storage.setItem(SAVE_KEY, toJSON(s, now));
-    return true;
+    return 'ok';
   } catch {
+    return 'failed';
+  }
+}
+
+function isNewer(text: string): boolean {
+  try {
+    fromJSON(text);
     return false;
+  } catch (e) {
+    return e instanceof NewerVersionError;
+  }
+}
+
+/** 저장소 접근 자체가 막혔으면(예: 쿠키 차단) 모든 메서드가 던지는 저장소를 돌려준다 → loadGame은 'unavailable' */
+export function openStorage(get: () => Storage): Storage {
+  try {
+    return get();
+  } catch {
+    const fail = (): never => {
+      throw new Error('저장소를 쓸 수 없습니다');
+    };
+    return {
+      get length(): number {
+        return fail();
+      },
+      clear: fail,
+      getItem: fail,
+      key: fail,
+      removeItem: fail,
+      setItem: fail,
+    };
   }
 }
 

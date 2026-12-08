@@ -40,6 +40,8 @@ export interface Snapshot {
   loadSource: LoadSource;
   importError: string | null;
   speed: number;
+  /** 저장이 막힌 이유: 더 새 버전 세이브·저장소 사용 불가는 저장을 멈추고, 실패는 다음 저장 때 다시 시도 */
+  saveIssue: null | 'newer' | 'unavailable' | 'failed';
 }
 
 export type Action =
@@ -59,8 +61,6 @@ export class Game {
   private lastPerf: number;
   private lastSaveWall: number;
   private timer: ReturnType<typeof setInterval> | null = null;
-  /** 더 새 버전 세이브이거나 저장소를 못 쓸 때 저장을 멈춘다(세이브 코드를 불러오면 풀림) */
-  private saveBlocked: boolean;
 
   constructor(deps: GameDeps) {
     this.deps = deps;
@@ -72,7 +72,6 @@ export class Game {
       state = r.state;
       if (r.appliedSec > 0) offline = { seconds: r.appliedSec, gained: r.gained };
     }
-    this.saveBlocked = loaded.source === 'newer' || loaded.source === 'unavailable';
     this.lastPerf = deps.perfNow();
     this.lastSaveWall = deps.wallNow();
     this.snap = {
@@ -84,6 +83,7 @@ export class Game {
       loadSource: loaded.source,
       importError: null,
       speed: 1,
+      saveIssue: loaded.source === 'newer' || loaded.source === 'unavailable' ? loaded.source : null,
     };
   }
 
@@ -129,8 +129,7 @@ export class Game {
       case 'importCode':
         try {
           const r = importCode(a.code);
-          this.set({ state: { ...r.state, pad: initialPad() }, importError: null, offline: null });
-          this.saveBlocked = false;
+          this.set({ state: { ...r.state, pad: initialPad() }, importError: null, offline: null, saveIssue: null });
           this.save();
         } catch (e) {
           this.set({ importError: e instanceof SaveError ? e.message : '세이브 코드를 읽지 못했습니다' });
@@ -161,10 +160,15 @@ export class Game {
   }
 
   save(): void {
-    if (this.saveBlocked) return;
-    // 저장소가 꽉 찼거나 막혀 false가 돼도 다음 저장 때 다시 시도한다
-    saveGame(this.deps.storage, this.snap.state, this.deps.wallNow());
+    const issue = this.snap.saveIssue;
+    if (issue === 'newer' || issue === 'unavailable') return;
+    const r = saveGame(this.deps.storage, this.snap.state, this.deps.wallNow());
+    // 성공이든 실패든 기준 시각을 갱신한다(실패해도 50ms마다 재시도하지 않고 다음 주기에 다시 시도)
     this.lastSaveWall = this.deps.wallNow();
+    if (r === 'newer') this.set({ saveIssue: 'newer' });
+    else if (r === 'failed') {
+      if (issue !== 'failed') this.set({ saveIssue: 'failed' });
+    } else if (issue === 'failed') this.set({ saveIssue: null });
   }
 
   exportCode(): string {

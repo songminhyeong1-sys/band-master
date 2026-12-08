@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { D } from '../core/num';
 import { initialState } from '../core/state';
 import { exportCode } from '../save/code';
@@ -122,12 +122,29 @@ describe('Game', () => {
     expect(storage.length).toBe(1);
   });
 
-  it('세이브 코드를 불러오면 저장 막힘이 풀린다', () => {
+  it('세이브 코드를 불러와도 저장소의 더 새 버전 세이브는 덮어쓰지 않는다(의도된 변경: 예전에는 덮어씀)', () => {
     const storage = memoryStorage();
-    storage.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION + 1, savedAt: 1, state: {} }));
+    const newer = JSON.stringify({ version: SAVE_VERSION + 1, savedAt: 1, state: {} });
+    storage.setItem(SAVE_KEY, newer);
     const { game } = setup(storage);
     const code = exportCode({ ...initialState(), notes: D(5) }, 1);
     game.dispatch({ type: 'importCode', code });
+    expect(game.getSnapshot().state.notes.toNumber()).toBe(5);
+    expect(storage.getItem(SAVE_KEY)).toBe(newer);
+    expect(game.getSnapshot().saveIssue).toBe('newer');
+  });
+
+  it('저장소를 못 쓰던 중 세이브 코드를 불러오면 저장을 다시 시도한다', () => {
+    const storage = memoryStorage();
+    const orig = storage.getItem;
+    storage.getItem = () => {
+      throw new Error('SecurityError');
+    };
+    const { game } = setup(storage);
+    expect(game.getSnapshot().saveIssue).toBe('unavailable');
+    storage.getItem = orig;
+    game.dispatch({ type: 'importCode', code: exportCode({ ...initialState(), notes: D(5) }, 1) });
+    expect(game.getSnapshot().saveIssue).toBeNull();
     expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(SAVE_VERSION);
   });
 
@@ -135,6 +152,49 @@ describe('Game', () => {
     const { game, clock, storage } = setup();
     clock.wall -= 60_000;
     game.step();
+    expect(storage.getItem(SAVE_KEY)).not.toBeNull();
+  });
+
+  it('저장소를 못 쓰면(unavailable) 저장하지 않는다', () => {
+    const storage = memoryStorage();
+    storage.getItem = () => {
+      throw new Error('SecurityError');
+    };
+    const setItem = vi.fn();
+    storage.setItem = setItem;
+    const { game, clock } = setup(storage);
+    expect(game.getSnapshot().saveIssue).toBe('unavailable');
+    game.save();
+    clock.wall += 30_000;
+    game.step();
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('세션 도중 더 새 버전 세이브가 보이면 newer로 바뀌고 이후 쓰지 않는다', () => {
+    const { game, storage, clock } = setup();
+    game.save();
+    const newer = JSON.stringify({ version: SAVE_VERSION + 1, savedAt: 1, state: {} });
+    storage.setItem(SAVE_KEY, newer);
+    clock.wall += 30_000;
+    game.step();
+    expect(game.getSnapshot().saveIssue).toBe('newer');
+    clock.wall += 30_000;
+    game.step();
+    game.save();
+    expect(storage.getItem(SAVE_KEY)).toBe(newer);
+  });
+
+  it('저장 실패는 failed로 알리고 다음 저장이 성공하면 풀린다', () => {
+    const { game, storage } = setup();
+    const orig = storage.setItem;
+    storage.setItem = () => {
+      throw new Error('QuotaExceededError');
+    };
+    game.save();
+    expect(game.getSnapshot().saveIssue).toBe('failed');
+    storage.setItem = orig;
+    game.save();
+    expect(game.getSnapshot().saveIssue).toBeNull();
     expect(storage.getItem(SAVE_KEY)).not.toBeNull();
   });
 });

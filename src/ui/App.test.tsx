@@ -1,14 +1,18 @@
 import { act, render, screen } from '@testing-library/react';
+import { fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FIRST_SONG_GOAL } from '../content/songs';
+import { SAVE_VERSION } from '../save/serialize';
+import { BACKUP_KEY, SAVE_KEY, saveGame } from '../save/storage';
+import { initialState } from '../core/state';
 import { memoryStorage } from '../test/memoryStorage';
 import { App } from './App';
 import { Game } from './game';
 import { GameProvider } from './GameContext';
 
-function setup() {
-  const game = new Game({ perfNow: () => 1000, wallNow: () => 1_700_000_000_000, storage: memoryStorage() });
+function setup(storage: Storage = memoryStorage()) {
+  const game = new Game({ perfNow: () => 1000, wallNow: () => 1_700_000_000_000, storage });
   render(
     <GameProvider game={game}>
       <App />
@@ -53,5 +57,40 @@ describe('App', () => {
     await user.type(screen.getByLabelText('세이브 코드 붙여넣기'), 'hello');
     await user.click(screen.getByRole('button', { name: '불러오기' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Band Master 세이브 코드가 아닙니다');
+  });
+
+  it('Space는 한 번만 치고, 꾹 눌러 반복되는 키는 무시한다', () => {
+    setup();
+    const pad = screen.getByRole('button', { name: '박자 패드' });
+    pad.focus();
+    fireEvent.keyDown(pad, { key: ' ' });
+    expect(screen.getByLabelText('음표')).toHaveTextContent('2');
+    fireEvent.keyDown(pad, { key: ' ', repeat: true });
+    expect(screen.getByLabelText('음표')).toHaveTextContent('2');
+  });
+
+  it('더 새 버전 세이브면 안내가 보인다', () => {
+    const st = memoryStorage();
+    st.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION + 1, savedAt: 0, state: {} }));
+    setup(st);
+    expect(screen.getByText(/더 새 버전 게임의 세이브가 있습니다/)).toBeInTheDocument();
+  });
+
+  it('저장소를 못 쓰면 안내가 보인다', () => {
+    const st = memoryStorage();
+    st.getItem = () => {
+      throw new Error('SecurityError');
+    };
+    setup(st);
+    expect(screen.getByText(/브라우저 저장소를 쓸 수 없어/)).toBeInTheDocument();
+  });
+
+  it('현재 저장이 깨지고 백업이 있으면 백업 안내가 보인다', () => {
+    const st = memoryStorage();
+    saveGame(st, initialState(), 1_700_000_000_000);
+    st.setItem(BACKUP_KEY, st.getItem(SAVE_KEY)!);
+    st.setItem(SAVE_KEY, '{깨짐');
+    setup(st);
+    expect(screen.getByText(/직전 백업을 불러왔습니다/)).toBeInTheDocument();
   });
 });
