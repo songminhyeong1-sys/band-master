@@ -1,4 +1,4 @@
-/** 진행 숫자(첫 값). 계획 4의 시뮬레이터로 조정한다. */
+/** 진행 숫자. 계획 4에서 확인형 시뮬레이터(`npm run sim:week`)로 맞춘 값(결정 기록 44~52). */
 
 /** 곡 목표 = FIRST_SONG_GOAL × SONG_GOAL_GROWTH^(이번 앨범 곡 수) × ALBUM_GOAL_GROWTH^(발매 앨범 수) × 장르 goalMult */
 export const SONG_GOAL_GROWTH = 1.2;

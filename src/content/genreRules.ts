@@ -1,6 +1,6 @@
 /**
  * 장르 5개의 규칙 표: 해금 조건·곡 목표 배율·작곡 포인트 배율·강해지는 악기.
- * 숫자는 첫 값이고 계획 4의 시뮬레이터로 조정한다.
+ * 숫자는 계획 4에서 확인형 시뮬레이터로 맞춘 값(결정 기록 46).
  */
 import type { GenreId } from './genres';
 import type { InstrumentId } from './instruments';
