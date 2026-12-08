@@ -110,4 +110,10 @@ describe('toGmEvents·genreSetupEvents — 음·장르 → 큐 이벤트', () =>
     expect(evs.find((e) => e.part === 1 && e.type === 'program')?.a).toBe(GENRES.rock.programs.bass);
     expect(evs.find((e) => e.part === 5 && e.type === 'program' && e.channel === 0)?.a).toBe(4);
   });
+  it('재즈는 드럼 출력에 재즈 킷(32), 탭의 사이드스틱은 표준 킷', () => {
+    const evs = genreSetupEvents(7, GENRES.jazz, 0);
+    const drumPrograms = evs.filter((e) => e.part === 0 && e.type === 'program');
+    expect(drumPrograms.map((e) => [e.channel, e.a])).toEqual([[9, 32]]);
+    expect(evs.find((e) => e.part === 5 && e.type === 'program' && e.channel === 9)?.a).toBe(0);
+  });
 });

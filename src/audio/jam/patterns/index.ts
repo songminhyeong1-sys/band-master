@@ -4,6 +4,9 @@
 import type { GenreId } from '../../../content/genres';
 import type { BassPattern, CompPattern, DrumPattern, KeysPattern } from '../patternFormat';
 import { BLUES_PATTERNS } from './blues';
+import { FUNK_PATTERNS } from './funk';
+import { JAZZ_PATTERNS } from './jazz';
+import { METAL_PATTERNS } from './metal';
 import { ROCK_PATTERNS } from './rock';
 
 export type LevelTable<T> = Record<1 | 2 | 3 | 4 | 5, T>;
@@ -33,8 +36,7 @@ export interface GenrePatterns {
 export const PATTERNS: Record<GenreId, GenrePatterns> = {
   rock: ROCK_PATTERNS,
   blues: BLUES_PATTERNS,
-  // 임시: 다음 커밋(펑크·메탈·재즈 패턴)에서 각 장르 표로 바꾼다
-  funk: ROCK_PATTERNS,
-  metal: ROCK_PATTERNS,
-  jazz: ROCK_PATTERNS,
+  funk: FUNK_PATTERNS,
+  metal: METAL_PATTERNS,
+  jazz: JAZZ_PATTERNS,
 };
