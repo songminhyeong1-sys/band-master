@@ -10,7 +10,7 @@ import { scaleMidis } from '../../music/scale';
 import { applyBgm, type TimedNote } from './bgm';
 import { leadBar } from './lead';
 import { arpEvents, bassEvents, compEvents, drumEvents } from './patternFormat';
-import { PATTERNS } from './patterns';
+import { PATTERNS, type LeadStyle } from './patterns';
 import type { JamSpec } from './spec';
 import type { ChordAt, Level, NoteEvent } from './types';
 
@@ -51,6 +51,19 @@ function sectionLevel(level: Level, kind: SectionKind): number {
   return kind === 'verse' ? Math.max(1, level - 1) : level;
 }
 
+/** 리드가 쓰는 음계의 midi 목록(장조/단조는 진행의 첫 화음으로 정한다) */
+export function leadScaleFor(spec: JamSpec, style: LeadStyle): number[] {
+  const genre = GENRES[spec.genre];
+  const firstNumeral = spec.progression.bars[0][0];
+  const first = parseNumeral(firstNumeral, spec.keyPc);
+  // 임시표(b·#)를 뺀 첫 글자가 대문자면 장조 진행
+  const degreeChar = firstNumeral.replace(/^[b#]/, '')[0];
+  const isMajor = degreeChar === degreeChar.toUpperCase();
+  return isMajor
+    ? scaleMidis(spec.keyPc, genre.leadScale, style.register[0], style.register[1])
+    : scaleMidis(first.root, genre.leadScaleMinor, style.register[0], style.register[1]);
+}
+
 /** 이 마디의 리드 음(프레이즈 이어짐을 위해 앞 마디를 재귀로 계산) */
 function leadForBar(spec: JamSpec, bar: number): NoteEvent[] {
   const pos = sectionAt(GENRES[spec.genre].form, bar);
@@ -58,19 +71,11 @@ function leadForBar(spec: JamSpec, bar: number): NoteEvent[] {
   const level = sectionLevel(spec.levels.lead, pos.kind);
   if (level === 0) return [];
   const style = PATTERNS[spec.genre].lead[level as 1 | 2 | 3 | 4 | 5];
-  const genre = GENRES[spec.genre];
-  const firstNumeral = spec.progression.bars[0][0];
-  const first = parseNumeral(firstNumeral, spec.keyPc);
-  // 임시표(b·#)를 뺀 첫 글자가 대문자면 장조 진행
-  const degreeChar = firstNumeral.replace(/^[b#]/, '')[0];
-  const isMajor = degreeChar === degreeChar.toUpperCase();
-  const scale = isMajor
-    ? scaleMidis(spec.keyPc, genre.leadScale, style.register[0], style.register[1])
-    : scaleMidis(first.root, genre.leadScaleMinor, style.register[0], style.register[1]);
+  const scale = leadScaleFor(spec, style);
 
   let prevMidi: number | undefined;
   const posInPhrase = pos.barInSection % style.phraseEvery;
-  if (posInPhrase > 0 && pos.barInSection > 0) {
+  if (posInPhrase > 0 && posInPhrase < style.phraseBars) {
     const prev = leadForBar(spec, bar - 1);
     if (prev.length) prevMidi = prev[prev.length - 1].midi;
   }

@@ -15,7 +15,10 @@ describe('패턴 표', () => {
         len(p.rhythm[l].hits, p.rhythm[l].steps);
         const k = p.keys[l];
         len(k.kind === 'comp' ? k.hits : k.notes, k.steps);
-        for (const c of p.lead[l].cells) len(c, 8);
+        for (const c of p.lead[l].cells) {
+          len(c, 8);
+          expect(c).toMatch(/^[x.\-]+$/);
+        }
       }
       for (const d of [p.drumFill, p.drumBreak]) for (const lane of Object.values(d.lanes)) len(lane!, d.steps);
     }

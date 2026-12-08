@@ -126,7 +126,8 @@ describe('셸 보이싱 예외', () => {
     expect(voice(parseNumeral('I6', 4), 'shell', 40)).toEqual([40, 44, 47]);
   });
   it('dim7은 b5', () => {
-    expect(voice(parseNumeral('#iv°7', 4), 'shell', 40).length).toBe(3);
+    // key 4(E)의 #iv = 음이름 10(A#). nearestMidi(10, 40)=34(34·46이 같은 거리면 낮은 쪽). 톤 [0,3,6,9]: 7음(10·11) 없음 → t[2]=6 → [34, 37, 40]
+    expect(voice(parseNumeral('#iv°7', 4), 'shell', 40)).toEqual([34, 37, 40]);
   });
 });
 

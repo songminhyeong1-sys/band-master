@@ -51,6 +51,9 @@ export function applyBgm(events: NoteEvent[], swing: number, rand: () => number)
     const base = e.drum && CYMBAL_NOTES.has(e.midi) ? e.vel * CYMBAL_SCALE : e.vel;
     const vel = Math.min(VEL_CAP[e.part], Math.max(VEL_FLOOR, base + (rand() * 2 - 1) * VEL_JITTER));
     const strum = (strumRank.get(e) ?? 0) * STRUM_SEC;
-    return { ...e, beat: swingBeat(e.beat, swing), vel, offsetSec: j + strum };
+    // 스윙으로 시작이 늦어진 만큼 길이를 줄여 음의 끝은 그대로 둔다(같은 음끼리 겹치거나 마디 밖으로 넘치지 않게)
+    const sb = swingBeat(e.beat, swing);
+    const dur = sb === e.beat ? e.dur : Math.max(0.05, e.dur - (sb - e.beat));
+    return { ...e, beat: sb, dur, vel, offsetSec: j + strum };
   });
 }

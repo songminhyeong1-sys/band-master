@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../../core/rng';
 import { applyBgm, swingBeat, VEL_CAP } from './bgm';
+import { GENRES } from '../../content/genres';
+import { initialState } from '../../core/state';
+import { arrangeBar, renderBar } from './arrange';
+import { jamSpec } from './spec';
 import type { NoteEvent } from './types';
 
 const ev = (p: Partial<NoteEvent>): NoteEvent => ({ part: 'keys', beat: 0, dur: 1, midi: 60, vel: 0.5, drum: false, ...p });
@@ -35,5 +39,32 @@ describe('applyBgm', () => {
     const byMidi = [...out].sort((a, b) => a.midi - b.midi);
     expect(byMidi[1].offsetSec - byMidi[0].offsetSec).toBeCloseTo(0.012, 6);
     expect(byMidi[2].offsetSec - byMidi[0].offsetSec).toBeCloseTo(0.024, 6);
+  });
+});
+
+describe('스윙은 음의 끝을 지킨다', () => {
+  it('블루스 0~47마디: 같은 음끼리 겹치지 않고 스윙된 음이 마디를 넘지 않는다', () => {
+    const s0 = initialState();
+    const s = { ...s0, owned: { ...s0.owned, drums: 100, bass: 100, rhythm: 100, keys: 100, lead: 100 } };
+    const spec = jamSpec(s, { genre: 'blues' });
+    expect(GENRES.blues.swing).toBeGreaterThan(0);
+    for (let bar = 0; bar < 48; bar++) {
+      const raw = arrangeBar(spec, bar);
+      const out = renderBar(spec, bar);
+      expect(out.length).toBe(raw.length);
+      out.forEach((n, i) => {
+        if (n.beat !== raw[i].beat) expect(n.beat + n.dur).toBeLessThanOrEqual(spec.meter + 1e-9);
+        else expect(n.dur).toBe(raw[i].dur);
+      });
+      for (const part of ['drums', 'bass', 'rhythm', 'keys', 'lead'] as const) {
+        const ns = out.filter((n) => n.part === part);
+        for (const a of ns) {
+          for (const b of ns) {
+            if (a === b || a.midi !== b.midi) continue;
+            expect(b.beat > a.beat + 1e-9 && b.beat < a.beat + a.dur - 1e-9).toBe(false);
+          }
+        }
+      }
+    }
   });
 });

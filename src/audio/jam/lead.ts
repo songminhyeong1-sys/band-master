@@ -49,6 +49,7 @@ export function leadBar(ctx: LeadContext): NoteEvent[] {
 
   // 칸 문자열 → 음 시작 칸과 길이
   const notes: { beat: number; dur: number }[] = [];
+  if (!/^[x.\-]+$/.test(cell)) throw new Error(`리드 칸에 모르는 문자: ${cell}`);
   for (let i = 0; i < cell.length; i++) {
     if (cell[i] === 'x') notes.push({ beat: i * unit, dur: unit });
     else if (cell[i] === '-' && notes.length && Math.abs(notes[notes.length - 1].beat + notes[notes.length - 1].dur - i * unit) < 1e-9) {

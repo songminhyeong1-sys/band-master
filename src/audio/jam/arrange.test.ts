@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { GENRES } from '../../content/genres';
 import { initialState, type GameState } from '../../core/state';
-import { arrangeBar, renderBar, sectionAt } from './arrange';
+import { hashSeed, mulberry32 } from '../../core/rng';
+import { arrangeBar, chordsForBar, leadScaleFor, renderBar, sectionAt } from './arrange';
+import { leadBar } from './lead';
+import { PATTERNS } from './patterns';
 import { jamSpec } from './spec';
 
 function withOwned(o: Partial<GameState['owned']>): GameState {
@@ -58,5 +61,23 @@ describe('arrangeBar', () => {
   it('블루스 override는 12마디 진행의 V7을 9번째 마디에 쓴다', () => {
     const spec = jamSpec(withOwned({ bass: 1 }), { genre: 'blues' });
     expect(spec.progression.bars[8][0]).toBe('V7');
+  });
+  it('phrase bar 2 lead gets prevMidi from bar 1', () => {
+    let differs = false;
+    for (let idx = 0; idx < 20; idx++) {
+      const s = withOwned({ lead: 100 });
+      const spec = jamSpec({ ...s, song: { ...s.song, index: idx } });
+      const bar = 9; // chorus barInSection 1
+      const prevNotes = arrangeBar(spec, 8).filter((e) => e.part === 'lead');
+      if (!prevNotes.length) continue;
+      const prevLast = prevNotes.at(-1)!.midi;
+      const style = PATTERNS.rock.lead[5];
+      const base = { style, scaleMidis: leadScaleFor(spec, style), chordAt: chordsForBar(spec, bar).chordAt, meter: spec.meter, barInSection: 1 };
+      const got = arrangeBar(spec, bar).filter((e) => e.part === 'lead');
+      expect(got).toEqual(leadBar({ ...base, rand: mulberry32(hashSeed(spec.seed, 'lead', bar)), prevMidi: prevLast }));
+      const noPrev = leadBar({ ...base, rand: mulberry32(hashSeed(spec.seed, 'lead', bar)) });
+      if (JSON.stringify(noPrev) !== JSON.stringify(got)) differs = true;
+    }
+    expect(differs).toBe(true);
   });
 });
