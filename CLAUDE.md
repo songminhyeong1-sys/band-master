@@ -22,7 +22,7 @@
 
 ## 코드 지도
 
-`src/content`(숫자 표) → `src/core`(순수 게임 로직: 상태·생산·구매·패드·tick·곡 완성) → `src/save`(직렬화·저장소·세이브 코드·오프라인) → `src/ui`(`game.ts` 루프·행동, React 화면) · `src/sim`(가상 플레이어, 분량 테스트). 각 파일 맨 위 한국어 주석이 설명서다.
+`src/content`(숫자 표) → `src/core`(순수 게임 로직: 상태·생산·구매·패드·tick·곡 완성) → `src/save`(직렬화·저장소·세이브 코드·오프라인) → `src/ui`(`game.ts` 루프·행동, React 화면) · `src/sim`(가상 플레이어, 분량 테스트) · `src/music`(음계·코드·음높이 이론) · `src/audio/jam`(곡 틀·패턴·BGM 규칙·마디 편곡) · `src/audio/engine`(시계·스케줄러·믹서·신스/GM 백엔드) · `src/audio/controller.ts`(게임과 소리를 잇는 컨트롤러) · `src/audio/settings.ts`(음소거·볼륨 저장). 소리 출처는 `docs/sound-credits.md`. 각 파일 맨 위 한국어 주석이 설명서다.
 
 ## 규칙
 
