@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { D } from '../core/num';
-import { initialState, type GameState } from '../core/state';
+import { initialState, NEVER, type GameState, type SongRecord } from '../core/state';
 import { NewerVersionError, SAVE_VERSION, SaveError, fromJSON, toJSON } from './serialize';
 
 function sample(): GameState {
@@ -78,5 +78,120 @@ describe('toJSON / fromJSON', () => {
       state: { upgrades: ['pad-1', 'pad-1', '없는것', 'drums-x2'] },
     });
     expect(fromJSON(text).state.upgrades).toEqual(['pad-1', '없는것', 'drums-x2']);
+  });
+});
+
+function progressed(): GameState {
+  const s = initialState();
+  const rec: SongRecord = { index: 3, genre: 'blues', keyPc: 7, progressionId: 'blues-12', bpm: 100, meter: 4, points: 4, completedAt: 1700000000000 };
+  return {
+    ...s,
+    fans: D('1.5e30'),
+    tree: ['t-mult1', 't-pad1'],
+    pedals: { ...s.pedals, delay: 3, reverb: 1 },
+    equipped: ['delay', 'reverb'],
+    albumsReleased: 2,
+    album: { songs: 4, pointsEarned: D('2.5e20'), genresUsed: ['rock', 'blues'] },
+    genre: 'blues',
+    nextGenre: 'funk',
+    mastery: { ...s.mastery, rock: 5, blues: 2 },
+    managers: { ...s.managers, managerLead: false },
+    autoComplete: { enabled: true, minPoints: 5 },
+    history: [rec],
+    endingSeen: true,
+  };
+}
+
+function wrap(state: unknown): string {
+  return JSON.stringify({ version: SAVE_VERSION, savedAt: 0, state });
+}
+
+describe('진행 시스템 칸의 저장', () => {
+  it('옛 세이브(새 칸 없음)를 읽으면 모두 초깃값', () => {
+    const { state } = fromJSON(wrap({ notes: '10', songsCompleted: 2 }));
+    const init = initialState();
+    expect(state.notes.toNumber()).toBe(10);
+    expect(state.fans.eq(0)).toBe(true);
+    expect(state.tree).toEqual([]);
+    expect(state.pedals).toEqual(init.pedals);
+    expect(state.equipped).toEqual([]);
+    expect(state.albumsReleased).toBe(0);
+    expect(state.album.songs).toBe(0);
+    expect(state.album.pointsEarned.eq(0)).toBe(true);
+    expect(state.album.genresUsed).toEqual([]);
+    expect(state.genre).toBe('rock');
+    expect(state.nextGenre).toBe('rock');
+    expect(state.mastery).toEqual(init.mastery);
+    expect(state.managers).toEqual(init.managers);
+    expect(state.autoComplete).toEqual({ enabled: false, minPoints: 1 });
+    expect(state.looper).toEqual(init.looper);
+    expect(state.history).toEqual([]);
+    expect(state.endingSeen).toBe(false);
+  });
+  it('왕복하면 새 칸을 모두 보존한다(Decimal 포함)', () => {
+    const s = progressed();
+    const text = toJSON(s, 7);
+    const { state } = fromJSON(text);
+    expect(toJSON(state, 7)).toBe(text);
+    expect(state.fans.eq(D('1.5e30'))).toBe(true);
+    expect(state.album.pointsEarned.eq(D('2.5e20'))).toBe(true);
+    expect(state.tree).toEqual(['t-mult1', 't-pad1']);
+    expect(state.pedals.delay).toBe(3);
+    expect(state.equipped).toEqual(['delay', 'reverb']);
+    expect(state.albumsReleased).toBe(2);
+    expect(state.album.songs).toBe(4);
+    expect(state.album.genresUsed).toEqual(['rock', 'blues']);
+    expect(state.genre).toBe('blues');
+    expect(state.nextGenre).toBe('funk');
+    expect(state.mastery.rock).toBe(5);
+    expect(state.managers.managerLead).toBe(false);
+    expect(state.autoComplete).toEqual({ enabled: true, minPoints: 5 });
+    expect(state.history).toEqual(s.history);
+    expect(state.endingSeen).toBe(true);
+  });
+  it('모르는 장르는 genre를 rock으로, mastery의 모르는 키는 버린다', () => {
+    const { state } = fromJSON(wrap({ genre: 'polka', nextGenre: 'polka', mastery: { polka: 3, blues: 2 } }));
+    expect(state.genre).toBe('rock');
+    expect(state.nextGenre).toBe('rock');
+    expect(state.mastery).toEqual({ rock: 0, blues: 2, funk: 0, metal: 0, jazz: 0 });
+    expect('polka' in state.mastery).toBe(false);
+  });
+  it('모르는 트리 id는 보존하고 중복은 버린다', () => {
+    const { state } = fromJSON(wrap({ tree: ['t-mult1', 'future-node', 't-mult1'] }));
+    expect(state.tree).toEqual(['t-mult1', 'future-node']);
+  });
+  it('pedals는 모든 키를 채우고 모르는 키는 버린다', () => {
+    const { state } = fromJSON(wrap({ pedals: { delay: 2, fuzz: 5 } }));
+    expect(state.pedals).toEqual({ overdrive: 0, compressor: 0, delay: 2, chorus: 0, reverb: 0 });
+  });
+  it('equipped의 모르는 페달은 버리고 중복을 제거한다', () => {
+    const { state } = fromJSON(wrap({ equipped: ['delay', 'fuzz', 'delay', 'chorus', 7] }));
+    expect(state.equipped).toEqual(['delay', 'chorus']);
+  });
+  it('looper는 세이브에 있어도 초깃값', () => {
+    const { state } = fromJSON(wrap({ looper: { bar: 12, taking: [1, 2], loop: [1] } }));
+    expect(state.looper).toEqual({ bar: NEVER, taking: [], loop: [] });
+  });
+  it('history는 항목마다 검증하고 틀린 항목만 버린다', () => {
+    const good = progressed().history[0];
+    const bad = [
+      { ...good, genre: 'polka' },
+      { ...good, keyPc: 12 },
+      { ...good, bpm: 0 },
+      { ...good, progressionId: 5 },
+      { ...good, completedAt: 'x' },
+      null,
+      'str',
+    ];
+    const { state } = fromJSON(wrap({ history: [bad[0], good, ...bad.slice(1), { ...good, index: 4 }] }));
+    expect(state.history).toEqual([good, { ...good, index: 4 }]);
+  });
+  it('history가 배열이 아니면 빈 배열', () => {
+    expect(fromJSON(wrap({ history: 'x' })).state.history).toEqual([]);
+  });
+  it('음수·소수 mastery는 SaveError', () => {
+    expect(() => fromJSON(wrap({ mastery: { rock: -1 } }))).toThrow(SaveError);
+    expect(() => fromJSON(wrap({ pedals: { delay: 1.5 } }))).toThrow(SaveError);
+    expect(() => fromJSON(wrap({ fans: '-1' }))).toThrow(SaveError);
   });
 });
