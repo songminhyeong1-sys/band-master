@@ -51,8 +51,23 @@ export class JamScheduler {
 
   constructor(private deps: SchedulerDeps) {}
 
-  /** 한 번 돌기: 격자가 바뀌었으면(origin·bpm·meter) lastBar를 비운다 */
+  private warned = new Set<string>();
+
+  /** 한 번 돌기. 오류가 나도 던지지 않고(같은 메시지는 한 번만 warn) 다음 tick에서 계속한다 */
   tick(): void {
+    try {
+      this.run();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!this.warned.has(msg)) {
+        this.warned.add(msg);
+        console.warn('[band-master] 잼 예약 중 오류(소리만 건너뜀):', err);
+      }
+    }
+  }
+
+  /** 격자가 바뀌었으면(origin·bpm·meter) lastBar를 비운다 */
+  private run(): void {
     const d = this.deps;
     const g = d.grid();
     const p = this.lastGrid;
@@ -78,19 +93,21 @@ export class JamScheduler {
 
     const beatMs = 60000 / g.bpm;
     const dropBefore = ctxNow ?? audioNow;
-    const out: ScheduledNote[] = [];
     for (const bar of bars) {
+      // 오류가 나는 마디를 매 tick 되풀이하지 않도록 먼저 지나간 것으로 친다
+      this.lastBar = bar;
       const start = barStartMs(g.originMs, g.bpm, g.meter, bar);
       d.onBarStart?.(bar, ctxTimeFor(start, anchor));
+      const out: ScheduledNote[] = [];
       for (const n of d.render(bar)) {
         const ctxTime = ctxTimeFor(start + n.beat * beatMs, anchor) + n.offsetSec;
         // 이미 지난 시각의 음은 버린다
         if (ctxTime < dropBefore) continue;
         out.push({ part: n.part, ctxTime, durSec: (n.dur * beatMs) / 1000, midi: n.midi, vel: n.vel, drum: n.drum });
       }
+      // 마디마다 따로 넘긴다(백엔드 교체가 마디 중간에 끼지 않게: onBarStart 직후 그 마디 음이 바로 간다)
+      if (out.length > 0) d.play(out);
     }
-    this.lastBar = bars[bars.length - 1];
-    if (out.length > 0) d.play(out);
   }
 
   start(): void {

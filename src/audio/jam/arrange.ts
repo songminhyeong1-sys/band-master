@@ -7,6 +7,7 @@ import { hashSeed, mulberry32 } from '../../core/rng';
 import { parseNumeral } from '../../music/chord';
 import { nearestMidi } from '../../music/pitch';
 import { scaleMidis } from '../../music/scale';
+import { GM_MELODIC } from '../engine/gmMap';
 import { applyBgm, type TimedNote } from './bgm';
 import { leadBar } from './lead';
 import { arpEvents, bassEvents, compEvents, drumEvents } from './patternFormat';
@@ -139,6 +140,35 @@ export function arrangeBar(spec: JamSpec, bar: number): NoteEvent[] {
   }
 
   out.push(...leadForBar(spec, bar));
+  return foldIntoRange(out, genre.programs);
+}
+
+/**
+ * 파트 프로그램의 음역(GM_MELODIC) 밖의 음을 옥타브로 접어 넣는다(음역 밖 음은 사운드폰트에 없어 소리가 안 남).
+ * 같은 파트·같은 박의 음(코드)은 한 덩어리로 옮겨 보이싱을 유지한다. 드럼·탭은 건드리지 않는다.
+ */
+function foldIntoRange(events: NoteEvent[], programs: Record<string, number>): NoteEvent[] {
+  const groups = new Map<string, NoteEvent[]>();
+  for (const e of events) {
+    if (e.drum || e.part === 'drums' || e.part === 'tap') continue;
+    const key = `${e.part}@${e.beat}`;
+    const g = groups.get(key);
+    if (g) g.push(e);
+    else groups.set(key, [e]);
+  }
+  const out = events.slice();
+  for (const g of groups.values()) {
+    const range = GM_MELODIC[programs[g[0].part]];
+    if (!range) continue;
+    const [lo, hi] = range;
+    let shift = 0;
+    const min = Math.min(...g.map((e) => e.midi));
+    const max = Math.max(...g.map((e) => e.midi));
+    while (min + shift < lo && max + shift + 12 <= hi) shift += 12;
+    while (max + shift > hi && min + shift - 12 >= lo) shift -= 12;
+    if (shift === 0) continue;
+    for (const e of g) out[out.indexOf(e)] = { ...e, midi: e.midi + shift };
+  }
   return out;
 }
 

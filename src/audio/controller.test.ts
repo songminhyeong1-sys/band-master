@@ -50,13 +50,17 @@ function fakeBackend(kind: 'synth' | 'gm') {
   return { backend, notes, setGenre, stopAll };
 }
 
-function setup() {
+function setup(over: Partial<AudioDeps> = {}) {
   const ctx = fakeCtx();
   const mixer = fakeMixer();
   const synth = fakeBackend('synth');
   const gm = fakeBackend('gm');
   let resolveGm!: () => void;
-  const ready = new Promise<void>((r) => (resolveGm = r));
+  let rejectGm!: (e: unknown) => void;
+  const ready = new Promise<void>((res, rej) => {
+    resolveGm = res;
+    rejectGm = rej;
+  });
   const storage = memoryStorage();
   const createContext = vi.fn(() => ctx as unknown as AudioContext);
   const deps: AudioDeps = {
@@ -66,10 +70,11 @@ function setup() {
     createMixer: () => mixer,
     createSynth: () => synth.backend,
     createGm: () => ({ backend: gm.backend, ready }),
+    ...over,
   };
   const game = new Game({ perfNow: () => performance.now(), wallNow: () => 1_700_000_000_000, storage: memoryStorage() });
   const audio = new AudioController(game, deps);
-  return { ctx, mixer, synth, gm, resolveGm, storage, createContext, game, audio };
+  return { ctx, mixer, synth, gm, resolveGm, rejectGm, storage, createContext, game, audio };
 }
 
 const beatMs = (game: Game) => 60000 / game.getSnapshot().state.song.bpm;
@@ -133,15 +138,15 @@ describe('AudioController', () => {
     game.dispatch({ type: 'tap', atMs: game.getSnapshot().beatOriginMs }); // 정박
     const onBeat = synth.notes.filter((n) => n.part === 'tap');
     expect(onBeat).toHaveLength(2);
-    expect(onBeat[0]).toMatchObject({ midi: 37, drum: true, vel: 0.45, durSec: 0.1 });
+    expect(onBeat[0]).toMatchObject({ midi: 37, drum: true, vel: 0.6, durSec: 0.1 });
     expect(onBeat[0].ctxTime).toBeCloseTo(ctx.currentTime + 0.005, 6);
-    expect(onBeat[1]).toMatchObject({ drum: false, vel: 0.35, durSec: 0.4 });
+    expect(onBeat[1]).toMatchObject({ drum: false, vel: 0.5, durSec: 0.4 });
     synth.notes.length = 0;
     vi.advanceTimersByTime(beatMs(game) * 1.5); // 박 사이
     game.dispatch({ type: 'tap' });
     const off = synth.notes.filter((n) => n.part === 'tap');
     expect(off).toHaveLength(1);
-    expect(off[0]).toMatchObject({ midi: 37, vel: 0.3 });
+    expect(off[0]).toMatchObject({ midi: 37, vel: 0.45 });
   });
 
   it('구매하면 다음 박에 5도음 하나를 낸다', () => {
@@ -254,5 +259,69 @@ describe('AudioController', () => {
     audio.unlock();
     audio.dispose();
     expect(ctx.removeEventListener).toHaveBeenCalledWith('statechange', expect.any(Function));
+  });
+
+  it('createContext가 던지면 unlock은 던지지 않고 audioFailed가 켜지며, 다시 unlock해도 createContext를 부르지 않는다', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const createContext = vi.fn(() => {
+      throw new Error('no audio');
+    });
+    const { audio } = setup({ createContext });
+    expect(() => audio.unlock()).not.toThrow();
+    expect(audio.getSnapshot()).toMatchObject({ started: false, backendKind: 'none', audioFailed: true });
+    audio.unlock();
+    expect(createContext).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it('createMixer가 던지면 만든 ctx를 닫고 시작 안 한 상태로 둔다', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { audio, ctx } = setup({
+      createMixer: () => {
+        throw new Error('mixer');
+      },
+    });
+    expect(() => audio.unlock()).not.toThrow();
+    expect(ctx.close).toHaveBeenCalled();
+    expect(audio.getSnapshot()).toMatchObject({ started: false, audioFailed: true });
+    warn.mockRestore();
+  });
+
+  it('효과음에서 백엔드가 던져도 게임 동작은 계속된다', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { audio, game, synth } = setup();
+    audio.unlock();
+    synth.backend.play = () => {
+      throw new Error('play');
+    };
+    expect(() => game.dispatch({ type: 'tap', atMs: game.getSnapshot().beatOriginMs })).not.toThrow();
+    expect(game.getSnapshot().lastTap).not.toBeNull();
+    warn.mockRestore();
+  });
+
+  it('GM 준비가 실패하면 gmFailed가 켜지고 신스로 계속한다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { audio, rejectGm } = setup();
+    audio.unlock();
+    expect(audio.getSnapshot().gmFailed).toBe(false);
+    rejectGm(new Error('fetch'));
+    await Promise.resolve();
+    await Promise.resolve();
+    vi.advanceTimersByTime(4000);
+    expect(audio.getSnapshot()).toMatchObject({ gmFailed: true, backendKind: 'synth' });
+    warn.mockRestore();
+  });
+
+  it('GM이 오래 걸려도(15초 넘어) 준비되면 다음 마디에 GM으로 바뀐다', async () => {
+    const { audio, resolveGm } = setup();
+    audio.unlock();
+    vi.advanceTimersByTime(30000);
+    expect(audio.getSnapshot().gmFailed).toBe(false);
+    resolveGm();
+    await Promise.resolve();
+    await Promise.resolve();
+    vi.advanceTimersByTime(4000);
+    expect(audio.backendKind).toBe('gm');
   });
 });

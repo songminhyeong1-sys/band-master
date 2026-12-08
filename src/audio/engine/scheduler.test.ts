@@ -87,6 +87,46 @@ describe('JamScheduler', () => {
     expect(starts).toEqual([1]);
     expect(played.length).toBe(0);
   });
+  it('한 tick에 두 마디가 걸리면 마디마다 순서대로 play를 부른다(onBarStart 직후)', () => {
+    const order: string[] = [];
+    const clock = { now: 100 };
+    const s = new JamScheduler({
+      perfNow: () => clock.now,
+      anchor: () => ({ ctxTime: clock.now / 1000, perfMs: clock.now, latencySec: 0 }),
+      grid: () => g,
+      render: (bar) => [{ part: 'drums', beat: 0, dur: 0.5, midi: 36 + bar, vel: 0.8, drum: true, offsetSec: 0 }],
+      play: (n) => order.push(`play${n[0].midi - 36}`),
+      onBarStart: (bar) => order.push(`start${bar}`),
+      lookaheadMs: () => 4500,
+    });
+    s.tick();
+    expect(order).toEqual(['start1', 'play1', 'start2', 'play2']);
+  });
+  it('render가 던져도 tick은 던지지 않고, 같은 오류는 한 번만 경고하며, 다음 마디는 계속한다', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const clock = { now: 1800 };
+    let fail = true;
+    const played: number[] = [];
+    const s = new JamScheduler({
+      perfNow: () => clock.now,
+      anchor: () => ({ ctxTime: clock.now / 1000, perfMs: clock.now, latencySec: 0 }),
+      grid: () => g,
+      render: (bar) => {
+        if (fail) throw new Error('boom');
+        return [{ part: 'drums', beat: 0, dur: 0.5, midi: 36, vel: 0.8, drum: true, offsetSec: bar }];
+      },
+      play: () => played.push(1),
+    });
+    expect(() => s.tick()).not.toThrow();
+    clock.now = 3800;
+    expect(() => s.tick()).not.toThrow();
+    expect(warn).toHaveBeenCalledTimes(1);
+    fail = false;
+    clock.now = 5800;
+    s.tick();
+    expect(played.length).toBe(1);
+    warn.mockRestore();
+  });
   it('start는 중복 호출해도 한 번만 돌고 stop하면 멈춘다', () => {
     vi.useFakeTimers();
     const { s, clock } = setup();

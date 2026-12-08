@@ -49,6 +49,11 @@ export function BeatPad() {
     game.dispatch({ type: 'tap', atMs: e.timeStamp });
   };
 
+  // 터치 기기는 pointerup(손을 뗄 때)에야 소리 잠금이 풀리는 브라우저가 있어 한 번 더 부른다(친 것으로 세지는 않는다)
+  const onPointerUp = () => {
+    audio?.unlock();
+  };
+
   // pointerdown·키 입력을 거치지 않은 클릭(보조 기기 등)만 친다. 마우스·터치 클릭은 detail > 0
   const onClick = (e: MouseEvent<HTMLButtonElement>) => {
     if (e.detail === 0) {
@@ -80,6 +85,7 @@ export function BeatPad() {
         type="button"
         className={t?.onBeat ? 'pad pad-hit' : 'pad'}
         onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
         onClick={onClick}
         onKeyDown={onKeyDown}
         onKeyUp={onKeyUp}

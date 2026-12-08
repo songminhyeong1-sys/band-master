@@ -4,7 +4,7 @@
  */
 import type { Part } from '../jam/types';
 
-export const PART_GAIN: Record<Part, number> = { drums: 0.8, bass: 0.8, rhythm: 0.55, keys: 0.5, lead: 0.45, tap: 0.4 };
+export const PART_GAIN: Record<Part, number> = { drums: 0.8, bass: 0.8, rhythm: 0.55, keys: 0.5, lead: 0.45, tap: 0.6 };
 export const PART_LOWPASS_HZ: Record<Part, number> = { drums: 9000, bass: 2500, rhythm: 3500, keys: 5000, lead: 3200, tap: 4000 };
 export const REVERB_SEND = 0.18;
 export const REVERB_SEC = 1.8;

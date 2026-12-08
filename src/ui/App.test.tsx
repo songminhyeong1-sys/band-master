@@ -8,6 +8,7 @@ import { BACKUP_KEY, SAVE_KEY, saveGame } from '../save/storage';
 import { initialState } from '../core/state';
 import { memoryStorage } from '../test/memoryStorage';
 import { App } from './App';
+import type { AudioSnapshot } from '../audio/controller';
 import { AudioProvider } from './AudioContext';
 import { Game } from './game';
 import { GameProvider } from './GameContext';
@@ -127,8 +128,8 @@ describe('App', () => {
 });
 
 describe('App 소리 화면', () => {
-  function fakeAudio(muted = false) {
-    const snap = { started: false, backendKind: 'none' as const, settings: { volume: 0.6, muted } };
+  function fakeAudio(muted = false, extra: Partial<AudioSnapshot> = {}) {
+    const snap: AudioSnapshot = { started: false, backendKind: 'none', settings: { volume: 0.6, muted }, gmFailed: false, audioFailed: false, ...extra };
     return {
       unlock: vi.fn(),
       setVolume: vi.fn(),
@@ -155,6 +156,27 @@ describe('App 소리 화면', () => {
     const user = setupAudio(audio);
     await user.click(screen.getByRole('button', { name: '박자 패드' }));
     expect(audio.unlock).toHaveBeenCalled();
+  });
+
+  it('손을 떼면(pointerup) unlock을 한 번 더 부른다', () => {
+    const audio = fakeAudio();
+    setupAudio(audio);
+    fireEvent.pointerUp(screen.getByRole('button', { name: '박자 패드' }));
+    expect(audio.unlock).toHaveBeenCalled();
+  });
+
+  it('설정: 실제 악기를 못 불러오면 신스 안내, 오디오 실패면 소리 불가 안내', async () => {
+    const a = fakeAudio(false, { started: true, backendKind: 'synth', gmFailed: true });
+    const user = setupAudio(a);
+    await user.click(screen.getByRole('tab', { name: '설정' }));
+    expect(screen.getByText(/가벼운 신스\(실제 악기를 불러오지 못함\)/)).toBeInTheDocument();
+  });
+
+  it('설정: audioFailed면 이 브라우저에서는 소리를 낼 수 없음', async () => {
+    const a = fakeAudio(false, { audioFailed: true });
+    const user = setupAudio(a);
+    await user.click(screen.getByRole('tab', { name: '설정' }));
+    expect(screen.getByText(/이 브라우저에서는 소리를 낼 수 없음/)).toBeInTheDocument();
   });
 
   it('설정의 음소거를 체크하면 setMuted(true)', async () => {

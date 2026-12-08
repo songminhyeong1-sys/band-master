@@ -61,11 +61,15 @@ export function SettingsPanel() {
           </label>
           <p className="hint">
             지금 소리:{' '}
-            {a.state.backendKind === 'gm'
-              ? '실제 악기'
-              : a.state.backendKind === 'synth'
-                ? '가벼운 신스(실제 악기 불러오는 중)'
-                : '아직 시작 안 함'}
+            {a.state.audioFailed
+              ? '이 브라우저에서는 소리를 낼 수 없음'
+              : a.state.backendKind === 'gm'
+                ? '실제 악기'
+                : a.state.backendKind === 'synth'
+                  ? a.state.gmFailed
+                    ? '가벼운 신스(실제 악기를 불러오지 못함)'
+                    : '가벼운 신스(실제 악기 불러오는 중)'
+                  : '아직 시작 안 함'}
           </p>
         </>
       )}
