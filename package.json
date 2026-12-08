@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "sim": "vitest run src/sim --reporter=verbose"
+    "sim": "vitest run src/sim --reporter=verbose",
+    "sim:week": "vitest run src/sim/checkin.test.ts --reporter=verbose"
   },
   "dependencies": {
     "break_infinity.js": "^2.2.0",

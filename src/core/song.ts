@@ -9,7 +9,7 @@ import { D, Decimal } from './num';
 import { resetScope, startNewSong, type PrestigeLayer } from './prestige';
 import type { GameState, SongRecord } from './state';
 
-/** 곡 목표 = 첫 곡 목표 × 2^(이번 앨범 곡 수) × 10^(발매 앨범 수) × 장르 배율 */
+/** 곡 목표 = 첫 곡 목표 × SONG_GOAL_GROWTH^(이번 앨범 곡 수) × ALBUM_GOAL_GROWTH^(발매 앨범 수) × 장르 배율 */
 export function songGoal(s: GameState): Decimal {
   return D(FIRST_SONG_GOAL)
     .mul(D(SONG_GOAL_GROWTH).pow(s.album.songs))

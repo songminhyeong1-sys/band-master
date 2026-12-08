@@ -382,8 +382,8 @@ describe('App 진행 화면', () => {
     await user.click(screen.getByRole('button', { name: '오버드라이브 장착' }));
     expect(game.getSnapshot().state.equipped).toContain('overdrive');
     expect(screen.getByRole('button', { name: '오버드라이브 해제' })).toBeInTheDocument();
-    expect(screen.getByText('현재 리드기타·리듬기타 생산 ×1.5 → 다음 리드기타·리듬기타 생산 ×2')).toBeInTheDocument();
-    expect(screen.getByText('패드 획득 ×1.5 (Lv 1 기준)')).toBeInTheDocument();
+    expect(screen.getByText('현재 리드기타·리듬기타 생산 ×1.75 → 다음 리드기타·리듬기타 생산 ×2.5')).toBeInTheDocument();
+    expect(screen.getByText('패드 획득 ×1.75 (Lv 1 기준)')).toBeInTheDocument();
   });
 
   it('자동 곡 완성 최소 포인트: 지우면 값이 그대로, "20"을 치면 20, 나가면 입력칸이 게임 값으로', async () => {

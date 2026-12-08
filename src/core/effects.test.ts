@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PEDAL_MULT_PER_LEVEL } from '../content/pedals';
 import { effects } from './effects';
 import { initialState, type GameState } from './state';
 
@@ -31,7 +32,7 @@ describe('effects: 트리·페달·장르', () => {
   it('슬롯 1인데 2개 장착 → 앞의 1개만', () => {
     const s = base({ albumsReleased: 1, pedals: pedals({ overdrive: 2, chorus: 2 }), equipped: ['overdrive', 'chorus'] });
     const fx = effects(s);
-    expect(fx.instrumentMult.lead).toBe(2);
+    expect(fx.instrumentMult.lead).toBe(1 + PEDAL_MULT_PER_LEVEL * 2);
     expect(fx.instrumentMult.keys).toBe(1);
   });
   it('슬롯이 0이면 장착해도 효과 없음', () => {
@@ -50,7 +51,7 @@ describe('effects: 트리·페달·장르', () => {
   it('컴프레서·트리 패드 배율, 시작 음표·가격 배율', () => {
     const s = base({ tree: ['t-pad1', 't-start1', 't-start2', 't-discount1', 't-discount2'], albumsReleased: 1, pedals: pedals({ compressor: 2 }), equipped: ['compressor'] });
     const fx = effects(s);
-    expect(fx.padMult).toBe(4);
+    expect(fx.padMult).toBe(2 * (1 + PEDAL_MULT_PER_LEVEL * 2));
     expect(fx.startNotes).toBe(100000);
     expect(fx.priceMult).toBeCloseTo(0.765);
   });

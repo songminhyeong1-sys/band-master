@@ -23,8 +23,8 @@ export interface GenreRule {
 
 export const GENRE_RULES: Record<GameGenreId, GenreRule> = {
   rock: { id: 'rock', name: '락', unlock: {}, goalMult: 1, pointMult: 1, boosts: {}, feel: '파워코드, 8비트' },
-  blues: { id: 'blues', name: '블루스', unlock: { songs: 1 }, goalMult: 3, pointMult: 1.3, boosts: { lead: 3 }, feel: '12마디, 7th, 셔플' },
-  funk: { id: 'funk', name: '펑크', unlock: { albums: 1 }, goalMult: 10, pointMult: 1.6, boosts: { bass: 3, rhythm: 3 }, feel: '16비트, 9th, 한 코드 그루브' },
-  metal: { id: 'metal', name: '메탈', unlock: { albums: 2 }, goalMult: 30, pointMult: 2, boosts: { drums: 4, rhythm: 4 }, feel: '마이너·반음 진행, 팜뮤트 리프' },
-  jazz: { id: 'jazz', name: '재즈', unlock: { albums: 3 }, goalMult: 100, pointMult: 2.5, boosts: { keys: 4, bass: 4 }, feel: 'ii–V–I, 텐션 코드, 스윙, 워킹베이스' },
+  blues: { id: 'blues', name: '블루스', unlock: { songs: 1 }, goalMult: 2, pointMult: 1.3, boosts: { lead: 3 }, feel: '12마디, 7th, 셔플' },
+  funk: { id: 'funk', name: '펑크', unlock: { albums: 1 }, goalMult: 4, pointMult: 1.6, boosts: { bass: 3, rhythm: 3 }, feel: '16비트, 9th, 한 코드 그루브' },
+  metal: { id: 'metal', name: '메탈', unlock: { albums: 2 }, goalMult: 8, pointMult: 2, boosts: { drums: 4, rhythm: 4 }, feel: '마이너·반음 진행, 팜뮤트 리프' },
+  jazz: { id: 'jazz', name: '재즈', unlock: { albums: 3 }, goalMult: 16, pointMult: 2.5, boosts: { keys: 4, bass: 4 }, feel: 'ii–V–I, 텐션 코드, 스윙, 워킹베이스' },
 };

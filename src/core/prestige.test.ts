@@ -4,7 +4,8 @@ import { initialState } from './state';
 import { completeSong, songGoal, songPoints } from './song';
 import { albumFans, canReleaseAlbum, releaseAlbum } from './album';
 import { resetScope } from './prestige';
-import { BASE_START_NOTES } from '../content/balance';
+import { ALBUM_GOAL_GROWTH, BASE_START_NOTES, SONG_GOAL_GROWTH } from '../content/balance';
+import { GENRE_RULES } from '../content/genreRules';
 
 const NOW = 1_700_000_000_000;
 function ready(extra: Partial<ReturnType<typeof initialState>> = {}) {
@@ -16,14 +17,14 @@ describe('곡 층', () => {
   it('첫 곡 목표는 계획 1과 같다(락, 앨범 0, 곡 0)', () => {
     expect(songGoal(initialState()).toNumber()).toBe(1e10);
   });
-  it('블루스는 목표 ×3, 포인트 ×1.3', () => {
+  it('블루스는 목표 × goalMult, 포인트 ×1.3', () => {
     const s = { ...initialState(), genre: 'blues' as const };
-    expect(songGoal(s).toNumber()).toBe(3e10);
+    expect(songGoal(s).toNumber()).toBe(1e10 * GENRE_RULES.blues.goalMult);
     expect(songPoints({ ...s, songEarned: songGoal(s).mul(16) }).toNumber()).toBe(5); // floor(4 × 1.3)
   });
-  it('이번 앨범 곡 수만큼 목표가 2배씩', () => {
+  it('이번 앨범 곡 수만큼 목표가 SONG_GOAL_GROWTH배씩', () => {
     const s = { ...initialState(), album: { songs: 3, pointsEarned: D(0), genresUsed: [] } };
-    expect(songGoal(s).toNumber()).toBe(8e10);
+    expect(songGoal(s).toNumber()).toBeCloseTo(1e10 * SONG_GOAL_GROWTH ** 3, -1);
   });
   it('완성: 포인트·앨범 진행·숙련도·기록·새 곡 장르', () => {
     const s = completeSong({ ...ready(), songsCompleted: 1, nextGenre: 'blues' }, NOW);
@@ -136,7 +137,7 @@ describe('앨범 층', () => {
     const t = { ...albumReady(), album: { songs: 2, pointsEarned: D(1), genresUsed: [] } };
     expect(releaseAlbum(t, NOW)).toBe(t);
   });
-  it('발매 뒤 곡 목표는 앨범 수만큼 ×10', () => {
-    expect(songGoal(releaseAlbum(albumReady(), NOW)).toNumber()).toBe(1e11);
+  it('발매 뒤 곡 목표는 앨범 수만큼 ×ALBUM_GOAL_GROWTH', () => {
+    expect(songGoal(releaseAlbum(albumReady(), NOW)).toNumber()).toBeCloseTo(1e10 * ALBUM_GOAL_GROWTH, -1);
   });
 });

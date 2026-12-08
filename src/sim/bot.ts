@@ -28,7 +28,7 @@ export interface SimResult {
   state: GameState;
 }
 
-type Choice = { kind: 'instrument'; id: InstrumentId } | { kind: 'upgrade'; id: string };
+export type Choice = { kind: 'instrument'; id: InstrumentId } | { kind: 'upgrade'; id: string };
 
 /**
  * 정박 한 번의 평균 배율. 측정법: 이 bot과 같은 방식(박마다 1회, 정박률 0.7, 빗나감은 박 + 0.4박)으로
@@ -53,11 +53,11 @@ function choices(s: GameState): Choice[] {
   return [...inst, ...upg];
 }
 
-function costOf(s: GameState, c: Choice): Decimal {
+export function costOf(s: GameState, c: Choice): Decimal {
   return c.kind === 'instrument' ? instrumentCost(s, c.id) : D(UPGRADES.find((u) => u.id === c.id)!.cost);
 }
 
-function apply(s: GameState, c: Choice): GameState {
+export function apply(s: GameState, c: Choice): GameState {
   return c.kind === 'instrument' ? buyInstrument(s, c.id) : buyUpgrade(s, c.id);
 }
 

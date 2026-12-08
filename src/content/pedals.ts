@@ -12,12 +12,14 @@ export interface PedalDef {
 }
 
 export const PEDAL_MAX_LEVEL = 10;
+/** 오버드라이브·코러스·컴프레서: 레벨마다 배율 +이 값(효과 = 1 + 이 값 × 레벨) */
+export const PEDAL_MULT_PER_LEVEL = 0.75;
 
 export const PEDALS: Record<PedalId, PedalDef> = {
-  overdrive: { id: 'overdrive', name: '오버드라이브', baseCost: 1, desc: (l) => `리드기타·리듬기타 생산 ×${1 + 0.5 * l}` },
-  compressor: { id: 'compressor', name: '컴프레서', baseCost: 1, desc: (l) => `패드 획득 ×${1 + 0.5 * l}` },
+  overdrive: { id: 'overdrive', name: '오버드라이브', baseCost: 1, desc: (l) => `리드기타·리듬기타 생산 ×${1 + PEDAL_MULT_PER_LEVEL * l}` },
+  compressor: { id: 'compressor', name: '컴프레서', baseCost: 1, desc: (l) => `패드 획득 ×${1 + PEDAL_MULT_PER_LEVEL * l}` },
   delay: { id: 'delay', name: '딜레이', baseCost: 1, desc: (l) => `루퍼 효율 +${Math.round(10 * l)}%p` },
-  chorus: { id: 'chorus', name: '코러스', baseCost: 1, desc: (l) => `키보드·베이스 생산 ×${1 + 0.5 * l}` },
+  chorus: { id: 'chorus', name: '코러스', baseCost: 1, desc: (l) => `키보드·베이스 생산 ×${1 + PEDAL_MULT_PER_LEVEL * l}` },
   reverb: { id: 'reverb', name: '리버브', baseCost: 1, desc: (l) => `오프라인 한도 +${l}시간` },
 };
 
