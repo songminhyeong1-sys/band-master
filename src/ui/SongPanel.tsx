@@ -6,7 +6,7 @@ import { useGame } from './GameContext';
 export function SongPanel() {
   const { game, snap } = useGame();
   const s = snap.state;
-  const goal = songGoal();
+  const goal = songGoal(s);
   const ready = canCompleteSong(s);
   const pct = Math.min(100, (Math.max(0, s.songEarned.add(1).log10()) / goal.log10()) * 100);
 

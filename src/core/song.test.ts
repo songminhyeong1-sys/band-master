@@ -19,7 +19,7 @@ function earned(mult: number): GameState {
 
 describe('곡 목표와 포인트', () => {
   it('첫 곡 목표 = FIRST_SONG_GOAL', () => {
-    expect(songGoal().eq(FIRST_SONG_GOAL)).toBe(true);
+    expect(songGoal(initialState()).eq(FIRST_SONG_GOAL)).toBe(true);
   });
   it('목표에 못 미치면 완성 못 함', () => {
     expect(canCompleteSong(earned(0.99))).toBe(false);
@@ -34,7 +34,7 @@ describe('곡 목표와 포인트', () => {
 
 describe('completeSong', () => {
   it('음표·악기·업그레이드를 초기화하고 포인트·곡 수를 올린다', () => {
-    const s = completeSong(earned(4));
+    const s = completeSong(earned(4), 0);
     expect(s.notes.eq(0)).toBe(true);
     expect(s.songEarned.eq(0)).toBe(true);
     expect(s.owned).toEqual({ drums: 0, bass: 0, rhythm: 0, keys: 0, lead: 0 });
@@ -44,12 +44,12 @@ describe('completeSong', () => {
     expect(s.song).toEqual({ index: 1, bpm: songBpm(1), meter: 4 });
   });
   it('통계는 남는다', () => {
-    const s = completeSong(earned(1));
+    const s = completeSong(earned(1), 0);
     expect(s.totalEarned.eq(FIRST_SONG_GOAL)).toBe(true);
     expect(s.playTimeSec).toBe(99);
   });
   it('조건이 안 되면 그대로', () => {
     const s0 = earned(0.5);
-    expect(completeSong(s0)).toBe(s0);
+    expect(completeSong(s0, 0)).toBe(s0);
   });
 });
