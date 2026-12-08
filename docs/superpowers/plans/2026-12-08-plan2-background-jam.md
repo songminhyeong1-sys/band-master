@@ -1220,7 +1220,7 @@ describe('소리 설정', () => {
 - `make-sf2.mjs`: make-backing-sf2.mjs를 바탕으로, 출력 기본값 `public/soundfont/band-master.sf2`, 남기는 것:
   - 멜로디(프로그램: [낮은 음, 높은 음]): 0 [36, 96] 피아노 · 4 [36, 96] 일렉 피아노 · 16 [36, 96] 오르간 · 27 [40, 88] 클린 기타 · 29 [40, 88] 오버드라이브 기타 · 30 [40, 88] 디스토션 기타(계획 4 메탈) · 32 [28, 60] 어쿠스틱 베이스 · 33 [28, 60] 핑거 베이스 · 34 [28, 60] 피크 베이스 · 89 [36, 96] 따뜻한 패드
   - 드럼 킷 0 Standard · 32 Jazz · 40 Brush, 음 [35~51, 53]
-  - 원본: `C:\dev\guitar-pdf-player\public\sounds\GeneralUser-GS.sf2`(개인 경로 — 스크립트 인자로만 받고 저장소에 적지 않는다. docs/sound-credits.md에는 "GeneralUser GS v2.0.3 원본 파일"이라고만 적는다)
+  - 원본: 같은 PC의 다른 프로젝트에 있는 GeneralUser-GS.sf2(경로는 스크립트 인자로만 받고 저장소에 적지 않는다. docs/sound-credits.md에는 "GeneralUser GS v2.0.3 원본 파일"이라고만 적는다)
   - 실행: `node scripts/make-sf2.mjs "<원본 경로>"`. 8 MB를 넘으면 테디스토션(30)과 피크 베이스(34)의 음역을 줄여 다시(그래도 넘으면 BLOCKED로 보고).
 
 **gmMap.ts**
