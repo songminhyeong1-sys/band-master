@@ -15,7 +15,7 @@ function sample(): GameState {
     compositionPoints: D(7),
     songsCompleted: 2,
     song: { index: 2, bpm: 104 },
-    pad: { combo: 5, lastSlot: 40, lastOnBeat: 10 },
+    pad: { combo: 5, lastTapBeat: 40, lastOnBeat: 10 },
     playTimeSec: 3600,
   };
 }

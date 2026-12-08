@@ -1,14 +1,14 @@
 /**
  * 박자 패드 한 번 누르기: 판정·콤보·획득. 규칙은 설계서 1.2.
  */
-import { nearestBeat, slotIndex } from './beat';
+import { nearestBeat } from './beat';
 import { effects, type Effects } from './effects';
 import { D, type Decimal } from './num';
 import { totalRate } from './production';
 import { addNotes, type GameState } from './state';
 
 export interface TapResult {
-  /** 16분 칸 중복이라 무시했으면 false */
+  /** 같은 가까운 박에 이미 눌렀다면 무시(false) */
   counted: boolean;
   onBeat: boolean;
   mult: number;
@@ -17,6 +17,8 @@ export interface TapResult {
 }
 
 export const MAX_TAP_MULT = 5;
+/** 박자 밖 배율. 아무렇게나 연타하는 것이 박자 맞추기보다 유리하지 않게 한다 */
+export const OFF_BEAT_MULT = 0.25;
 /** 직전 정박에서 이 박 수보다 멀면 콤보를 1부터 다시 */
 export const COMBO_GAP_BEATS = 4;
 
@@ -31,25 +33,25 @@ export function tapBaseGain(s: GameState, fx: Effects = effects(s)): Decimal {
 
 export function tap(s: GameState, tMs: number, originMs: number): { state: GameState; result: TapResult } {
   const bpm = s.song.bpm;
-  const slot = slotIndex(tMs, originMs, bpm);
-  if (slot === s.pad.lastSlot) {
+  const { beat, offsetMs } = nearestBeat(tMs, originMs, bpm);
+  // 가장 가까운 박마다 1회만 센다
+  if (beat === s.pad.lastTapBeat) {
     return { state: s, result: { counted: false, onBeat: false, mult: 0, gain: D(0), combo: s.pad.combo } };
   }
   const fx = effects(s);
-  const { beat, offsetMs } = nearestBeat(tMs, originMs, bpm);
   const inWindow = Math.abs(offsetMs) <= fx.beatWindowMs;
   let { combo, lastOnBeat } = s.pad;
-  let mult = 1;
+  let mult = OFF_BEAT_MULT;
   let onBeat = false;
-  if (inWindow && beat !== lastOnBeat) {
+  if (inWindow) {
     combo = beat - lastOnBeat <= COMBO_GAP_BEATS ? combo + 1 : 1;
     lastOnBeat = beat;
     mult = tapMultiplier(combo);
     onBeat = true;
-  } else if (!inWindow) {
+  } else {
     combo = 0;
   }
   const gain = tapBaseGain(s, fx).mul(mult);
-  const state = addNotes({ ...s, pad: { combo, lastSlot: slot, lastOnBeat } }, gain);
+  const state = addNotes({ ...s, pad: { combo, lastTapBeat: beat, lastOnBeat } }, gain);
   return { state, result: { counted: true, onBeat, mult, gain, combo } };
 }

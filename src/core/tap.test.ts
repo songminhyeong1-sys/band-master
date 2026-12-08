@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { D } from './num';
 import { initialState, type GameState } from './state';
-import { tap, tapMultiplier } from './tap';
+import { mulberry32 } from '../sim/bot';
+import { OFF_BEAT_MULT, tap, tapBaseGain, tapMultiplier } from './tap';
 
 /** 120 BPM(한 박 500ms), 기준점 0 */
 function s120(patch: Partial<GameState> = {}): GameState {
@@ -40,19 +41,23 @@ describe('tap', () => {
     expect(r.result.combo).toBe(3);
     expect(r.result.mult).toBeCloseTo(2.4);
   });
-  it('박자 밖이면 ×1, 콤보 0', () => {
+  it('박자 밖이면 기본 획득 × 0.25, 콤보 0', () => {
+    const base = tapBaseGain(s120()).toNumber();
     const r = tapAll(s120(), [0, 500, 1250]);
-    expect(r.result).toMatchObject({ onBeat: false, mult: 1, combo: 0 });
+    expect(r.result).toMatchObject({ counted: true, onBeat: false, mult: OFF_BEAT_MULT, combo: 0 });
+    expect(r.result.gain.toNumber()).toBeCloseTo(base * 0.25);
   });
-  it('같은 16분 칸 두 번째 클릭은 세지 않는다', () => {
+  it('같은 가까운 박 안에서는 16분 칸이 달라도 두 번째는 세지 않는다', () => {
     const first = tap(s120(), 0, 0);
-    const second = tap(first.state, 10, 0);
+    const second = tap(first.state, 130, 0); // 다른 16분 칸, 같은 박
     expect(second.result.counted).toBe(false);
     expect(second.state).toBe(first.state);
+    const early = tap(first.state, -200, 0); // 박 0의 다른 쪽
+    expect(early.result.counted).toBe(false);
   });
-  it('같은 박에 두 번째로 창 안에 든 클릭은 ×1, 콤보 그대로', () => {
-    const r = tapAll(s120(), [-60, 60]);
-    expect(r.result).toMatchObject({ counted: true, onBeat: false, mult: 1, combo: 1 });
+  it('다음 박으로 넘어가면 다시 센다', () => {
+    const first = tap(s120(), 0, 0);
+    expect(tap(first.state, 260, 0).result.counted).toBe(true); // 가장 가까운 박 = 1
   });
   it('1마디보다 오래 쉬면 콤보를 1부터', () => {
     const r = tapAll(s120(), [0, 500, 3500]);
@@ -70,5 +75,28 @@ describe('tap', () => {
     const base = s120({ upgrades: ['pad-1'], notes: D(0) });
     const st = { ...base, owned: { ...base.owned, drums: 10 } }; // 초당 5
     expect(tap(st, 0, 0).result.gain.toNumber()).toBeCloseTo(2.1);
+  });
+});
+
+describe('연타 대 박자 맞추기', () => {
+  it('박당 4회 무작위 연타는 박자 맞춰 치는 것의 60% 미만', () => {
+    const beats = 400;
+    const b = 500;
+    // 연타: 무작위 위상 하나를 정해 125ms마다 계속
+    const rm = mulberry32(7);
+    const phase = rm() * b;
+    let mash = s120();
+    for (let t = phase; t < beats * b; t += b / 4) mash = tap(mash, t, 0).state;
+    // 리듬: 박마다 1회, 70% 박자 안(±40ms), 30% 박자 밖(150~250ms)
+    const rr = mulberry32(11);
+    let rhythm = s120();
+    for (let k = 0; k < beats; k++) {
+      const inBeat = rr() < 0.7;
+      const off = inBeat ? (rr() * 2 - 1) * 40 : (150 + rr() * 100) * (rr() < 0.5 ? -1 : 1);
+      rhythm = tap(rhythm, k * b + off, 0).state;
+    }
+    const ratio = mash.notes.toNumber() / rhythm.notes.toNumber();
+    console.log(`[tap] 연타/리듬 = ${ratio.toFixed(3)} (연타 ${mash.notes.toNumber().toFixed(0)}, 리듬 ${rhythm.notes.toNumber().toFixed(0)})`);
+    expect(ratio).toBeLessThan(0.6);
   });
 });

@@ -58,7 +58,7 @@ export function BeatPad() {
   };
 
   let info = '박자에 맞춰 누르세요';
-  if (t) info = t.onBeat ? `정박 ×${t.mult.toFixed(1)} · 콤보 ${t.combo} · +${formatNum(t.gain)}` : `박자 밖 ×1 · +${formatNum(t.gain)}`;
+  if (t) info = t.onBeat ? `정박 ×${t.mult.toFixed(1)} · 콤보 ${t.combo} · +${formatNum(t.gain)}` : `박자 밖 ×0.25 · +${formatNum(t.gain)}`;
 
   return (
     <section className="pad-area">

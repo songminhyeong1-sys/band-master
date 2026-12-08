@@ -11,7 +11,7 @@ import { D, type Decimal } from '../core/num';
 import { totalRate } from '../core/production';
 import { canCompleteSong } from '../core/song';
 import { initialState, type GameState } from '../core/state';
-import { tap, tapBaseGain } from '../core/tap';
+import { OFF_BEAT_MULT, tap, tapBaseGain } from '../core/tap';
 import { tick } from '../core/tick';
 
 export interface SimOptions {
@@ -41,10 +41,16 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-/** 패드 수입 어림값(평균 배율 ≈ 정박률 × 2.6 + 빗나감 × 1). 업그레이드 가치 비교에만 쓴다 */
+/**
+ * 정박 한 번의 평균 배율. 측정법: 이 bot과 같은 방식(박마다 1회, 정박률 0.7, 빗나감은 박 + 0.4박)으로
+ * 새 규칙 tap()을 10만 박 눌러 배율 평균을 내면 1.81, 거기서 빗나감(0.3 × 0.25)을 빼고 0.7로 나눈 값.
+ */
+const AVG_ON_BEAT_MULT = 2.48;
+
+/** 패드 수입 어림값(평균 배율 ≈ 정박률 × 2.48 + 빗나감 × OFF_BEAT_MULT). 업그레이드 가치 비교에만 쓴다 */
 function padIncomePerSec(s: GameState, onBeatRate: number): number {
   const tapsPerSec = 1000 / beatMs(s.song.bpm);
-  const avgMult = onBeatRate * 2.6 + (1 - onBeatRate);
+  const avgMult = onBeatRate * AVG_ON_BEAT_MULT + (1 - onBeatRate) * OFF_BEAT_MULT;
   return tapsPerSec * avgMult * tapBaseGain(s).toNumber();
 }
 

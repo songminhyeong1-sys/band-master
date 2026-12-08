@@ -15,11 +15,6 @@ export function nearestBeat(tMs: number, originMs: number, bpm: number): { beat:
   return { beat, offsetMs: (pos - beat) * b };
 }
 
-/** 16분음표 칸 번호(한 박 = 4칸) */
-export function slotIndex(tMs: number, originMs: number, bpm: number): number {
-  return Math.floor((tMs - originMs) / (beatMs(bpm) / 4));
-}
-
 /** 지금 마디 안에서 몇 번째 박인지(0~3, 4/4박자) */
 export function beatInBar(tMs: number, originMs: number, bpm: number): number {
   const i = Math.floor((tMs - originMs) / beatMs(bpm));

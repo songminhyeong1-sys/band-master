@@ -9,7 +9,7 @@
 - 세이브 보호: 새 버전 세이브 보호·읽을 수 없는 세이브 보관·저장 실패 안내
 - 결정 기록 `docs/decisions.md`
 - 소리 없음(계획 2)
-- 첫 곡 시뮬레이터: 계속 플레이 기준 84.5분, `FIRST_SONG_GOAL = 1e10`
+- 첫 곡 시뮬레이터: 계속 플레이 기준 86.0분, `FIRST_SONG_GOAL = 1e10`
 - 설계서 `docs/superpowers/specs/2026-12-08-band-master-design.md`, 계획 `docs/superpowers/plans/`
 
 ## 2. 다음 할 일

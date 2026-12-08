@@ -10,8 +10,8 @@ export type Owned = Record<InstrumentId, number>;
 /** 패드 판정용 기억. 박자 기준점이 세션마다 바뀌므로 불러올 때 초기화한다 */
 export interface PadState {
   combo: number;
-  /** 마지막으로 센 클릭의 16분음표 칸 번호 */
-  lastSlot: number;
+  /** 마지막으로 센 클릭의 가장 가까운 박 번호 */
+  lastTapBeat: number;
   /** 마지막으로 정박을 인정한 박 번호 */
   lastOnBeat: number;
 }
@@ -41,7 +41,7 @@ export interface GameState {
 const NEVER = Number.MIN_SAFE_INTEGER;
 
 export function initialPad(): PadState {
-  return { combo: 0, lastSlot: NEVER, lastOnBeat: NEVER };
+  return { combo: 0, lastTapBeat: NEVER, lastOnBeat: NEVER };
 }
 
 export function emptyOwned(): Owned {
