@@ -1,4 +1,4 @@
-/** 악기 목록: 보이는 악기만, 보유 수·초당 생산·가격 버튼. 매니저가 열렸으면 맡은 악기 위에 켜기·끄기 */
+/** 악기 목록: 보이는 악기만, 보유 수·초당 생산·가격 버튼. 열린 매니저의 켜기·끄기는 목록 위에 한데 모은다 */
 import { INSTRUMENTS } from '../content/instruments';
 import { MANAGER_INSTRUMENTS } from '../content/milestones';
 import { instrumentCost, isInstrumentVisible } from '../core/buy';
@@ -12,23 +12,29 @@ const MANAGERS = ['managerRhythm', 'managerHarmony', 'managerLead'] as const;
 export function InstrumentList() {
   const { game, snap } = useGame();
   const s = snap.state;
+  // 맡은 악기가 곡 처음이라 아직 안 보여도 토글은 보이게 목록과 따로 둔다
+  const managers = MANAGERS.filter((m) => isUnlocked(s, m));
   return (
-    <ul className="list">
-      {INSTRUMENTS.filter((d) => isInstrumentVisible(s, d.id)).map((d) => {
-        const cost = instrumentCost(s, d.id);
-        // 매니저 한 명이 맡은 악기 묶음에서 첫 악기 위에 한 번만 보인다
-        const mgr = MANAGERS.find((m) => MANAGER_INSTRUMENTS[m][0] === d.id && isUnlocked(s, m));
-        const label = mgr && MANAGER_INSTRUMENTS[mgr].map((i) => INSTRUMENTS.find((x) => x.id === i)!.name).join('·');
-        return (
-          <li key={d.id} className="row-group">
-            {mgr && (
-              <label className="manager">
-                <input type="checkbox" checked={s.managers[mgr]} onChange={(e) => game.dispatch({ type: 'toggleManager', id: mgr, on: e.target.checked })} />
+    <>
+      {managers.length > 0 && (
+        <div className="managers">
+          {managers.map((m) => {
+            const label = MANAGER_INSTRUMENTS[m].map((i) => INSTRUMENTS.find((x) => x.id === i)!.name).join('·');
+            return (
+              <label key={m} className="manager">
+                <input type="checkbox" checked={s.managers[m]} onChange={(e) => game.dispatch({ type: 'toggleManager', id: m, on: e.target.checked })} />
                 <span>{label} 매니저</span>
-                <span className="row-sub">{s.managers[mgr] ? '켜짐' : '꺼짐'}</span>
+                <span className="row-sub">{s.managers[m] ? '켜짐' : '꺼짐'}</span>
               </label>
-            )}
-            <div className="row">
+            );
+          })}
+        </div>
+      )}
+      <ul className="list">
+        {INSTRUMENTS.filter((d) => isInstrumentVisible(s, d.id)).map((d) => {
+          const cost = instrumentCost(s, d.id);
+          return (
+            <li key={d.id} className="row">
               <div className="row-main">
                 <span className="row-name">{d.name}</span>
                 <span className="row-owned" aria-label={`${d.name} 보유`}>
@@ -44,10 +50,10 @@ export function InstrumentList() {
               >
                 {formatNum(cost)} ♪
               </button>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

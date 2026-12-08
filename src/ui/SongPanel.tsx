@@ -34,7 +34,7 @@ export function SongPanel() {
       <button type="button" className="primary" disabled={!ready} onClick={() => game.dispatch({ type: 'completeSong' })}>
         곡 완성
       </button>
-      <span className="points-hint"> 받을 작곡 포인트 +{formatNum(songPoints(s))}</span>
+      {ready && <span className="points-hint"> 받을 작곡 포인트 +{formatNum(songPoints(s))}</span>}
       {ready && <p className="hint">곡을 완성하면 음표·악기·업그레이드가 처음으로 돌아가고 작곡 포인트를 받습니다.</p>}
       {isUnlocked(s, 'selection') && (
         <label className="next-genre">

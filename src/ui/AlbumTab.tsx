@@ -9,12 +9,21 @@ import { canBuyPedal } from '../core/pedals';
 import { isUnlocked, pedalSlots } from '../core/unlocks';
 import { useGame } from './GameContext';
 
+/** 1 이상 정수 글자면 그 수, 아니면(빈칸·0·소수·음수) null */
+function parseMinPoints(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return Number.isSafeInteger(n) && n >= 1 ? n : null;
+}
+
 function AutoComplete() {
   const { game, snap } = useGame();
   const ac = snap.state.autoComplete;
+  // 입력 중인 글자는 따로 둔다: 1 이상 정수일 때만 게임에 보내고, 칸을 비우거나 0을 쳐도 게임 값은 그대로
   const [text, setText] = useState(String(ac.minPoints));
-  // 밖에서 값이 바뀌면(세이브 불러오기 등) 입력칸도 맞춘다
-  useEffect(() => setText(String(ac.minPoints)), [ac.minPoints]);
+  // 밖에서 값이 바뀌면(세이브 불러오기 등) 입력칸도 맞춘다(지금 글자가 이미 그 값이면 그대로 둔다)
+  useEffect(() => setText((t) => (parseMinPoints(t) === ac.minPoints ? t : String(ac.minPoints))), [ac.minPoints]);
   return (
     <div className="card">
       <label className="check">
@@ -31,7 +40,8 @@ function AutoComplete() {
           aria-label="자동 곡 완성 최소 포인트"
           onChange={(e) => {
             setText(e.target.value);
-            game.dispatch({ type: 'setAutoComplete', enabled: ac.enabled, minPoints: Number(e.target.value) });
+            const n = parseMinPoints(e.target.value);
+            if (n !== null) game.dispatch({ type: 'setAutoComplete', enabled: ac.enabled, minPoints: n });
           }}
           onBlur={() => setText(String(ac.minPoints))}
         />{' '}
@@ -48,7 +58,7 @@ export function AlbumTab() {
   const ready = canReleaseAlbum(s);
 
   const onRelease = () => {
-    if (!window.confirm('앨범을 발매합니다. 작곡 포인트와 트리가 초기화됩니다. 계속할까요?')) return;
+    if (!window.confirm('앨범을 발매합니다. 음표·악기·업그레이드와 작곡 포인트·트리가 초기화되고 새 곡을 시작합니다. 계속할까요?')) return;
     game.dispatch({ type: 'releaseAlbum' });
   };
 
@@ -96,7 +106,7 @@ export function AlbumTab() {
                   )}
                 </span>
               </div>
-              <span className="row-sub">{lv > 0 ? def.desc(lv) : def.desc(1)}{lv === 0 ? ' (Lv 1 기준)' : ''}</span>
+              <span className="row-sub">{lv === 0 ? `${def.desc(1)} (Lv 1 기준)` : maxed ? def.desc(lv) : `현재 ${def.desc(lv)} → 다음 ${def.desc(lv + 1)}`}</span>
             </li>
           );
         })}

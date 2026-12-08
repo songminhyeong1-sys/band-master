@@ -71,7 +71,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .dev { margin-top: 24px; color: var(--muted); }
 .dev div { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
 
-.row-group { display: flex; flex-direction: column; gap: 4px; }
+.managers { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .manager, .check { display: flex; gap: 8px; align-items: center; padding: 4px 4px; }
 .row.owned { border-left: 3px solid var(--hit); }
 .badge { color: var(--hit); font-size: 1.1rem; padding: 0 8px; }

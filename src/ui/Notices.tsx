@@ -12,8 +12,8 @@ const SAVE_ISSUE_TEXT = {
   failed: '진행을 저장하지 못했습니다. 브라우저 저장 공간이 꽉 찼을 수 있습니다.',
 } as const;
 
-/** 해금되면 새로 보이는 탭의 이름 */
-const NEW_TAB: Partial<Record<FeatureId, string>> = { selection: '선곡', albumTab: '앨범' };
+/** 해금되면 새로 보이는 탭의 이름(곡 1 마일스톤은 선곡과 함께 작곡 탭도 열린다) */
+const NEW_TAB: Partial<Record<FeatureId, readonly string[]>> = { selection: ['작곡', '선곡'], albumTab: ['앨범'] };
 
 export function Notices() {
   const { game, snap } = useGame();
@@ -22,7 +22,8 @@ export function Notices() {
   const [dismissed, setDismissed] = useState<Snapshot['saveIssue']>(null);
   const o = snap.offline;
   const m = snap.pendingNotices[0];
-  const tabs = m ? m.features.flatMap((f) => (f in NEW_TAB ? [NEW_TAB[f]] : [])) : [];
+  // 알림 문구가 이미 그 탭을 말하면("앨범 탭이 열렸습니다") 덧붙이지 않는다
+  const tabs = m ? m.features.flatMap((f) => NEW_TAB[f] ?? []).filter((t) => !m.text.includes(`${t} 탭`)) : [];
   return (
     <>
       {m && (

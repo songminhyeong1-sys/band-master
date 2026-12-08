@@ -26,24 +26,24 @@ export function UpgradeList() {
   return (
     <>
       {toggle}
-    <ul className="list">
-      {list.map((u) => (
-        <li key={u.id} className="row">
-          <div className="row-main">
-            <span className="row-name">{u.name}</span>
-            <span className="row-sub">{u.desc}</span>
-          </div>
-          <button
-            type="button"
-            aria-label={`${u.name} 구매`}
-            disabled={s.notes.lt(u.cost)}
-            onClick={() => game.dispatch({ type: 'buyUpgrade', id: u.id })}
-          >
-            {formatNum(D(u.cost))} ♪
-          </button>
-        </li>
-      ))}
-    </ul>
+      <ul className="list">
+        {list.map((u) => (
+          <li key={u.id} className="row">
+            <div className="row-main">
+              <span className="row-name">{u.name}</span>
+              <span className="row-sub">{u.desc}</span>
+            </div>
+            <button
+              type="button"
+              aria-label={`${u.name} 구매`}
+              disabled={s.notes.lt(u.cost)}
+              onClick={() => game.dispatch({ type: 'buyUpgrade', id: u.id })}
+            >
+              {formatNum(D(u.cost))} ♪
+            </button>
+          </li>
+        ))}
+      </ul>
     </>
   );
 }

@@ -1,8 +1,9 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FIRST_SONG_GOAL } from '../content/songs';
+import { exportCode } from '../save/code';
 import { SAVE_VERSION } from '../save/serialize';
 import { BACKUP_KEY, SAVE_KEY, saveGame } from '../save/storage';
 import { initialState } from '../core/state';
@@ -209,6 +210,19 @@ describe('App 진행 화면', () => {
     expect(screen.getByText(/선곡이 열렸습니다/)).toBeInTheDocument();
   });
 
+  it('곡 1 알림은 새 탭 작곡·선곡을 함께 알리고, 탭 이름이 이미 든 알림(앨범 탭)은 덧붙이지 않는다', () => {
+    const st = memoryStorage();
+    saveGame(st, { ...initialState(), songsCompleted: 9 }, 1_700_000_000_000);
+    const { game } = setup();
+    act(() => game.dispatch({ type: 'devAdd', what: 'songs', amount: 1 }));
+    expect(screen.getByRole('status')).toHaveTextContent('(새 탭: 작곡·선곡)');
+    cleanup();
+    const { game: g2 } = setup(st);
+    act(() => g2.dispatch({ type: 'devAdd', what: 'songs', amount: 1 }));
+    expect(screen.getByRole('status')).toHaveTextContent('앨범 탭이 열렸습니다');
+    expect(screen.getByRole('status')).not.toHaveTextContent('새 탭');
+  });
+
   it('작곡 탭에서 노드를 사면 포인트가 준다', async () => {
     const { game, user } = setup();
     act(() => {
@@ -232,10 +246,7 @@ describe('App 진행 화면', () => {
   it('앨범 탭에서 발매를 확인하면 앨범이 늘어난다', async () => {
     const { game, user } = setup();
     vi.spyOn(window, 'confirm').mockReturnValue(true);
-    act(() => {
-      game.dispatch({ type: 'devAdd', what: 'songs', amount: 10 });
-      game['set']({ state: { ...game.getSnapshot().state, album: { songs: 10, pointsEarned: game.getSnapshot().state.compositionPoints.add(4), genresUsed: ['rock'] } } });
-    });
+    act(() => game.dispatch({ type: 'devAdd', what: 'songs', amount: 10 }));
     await user.click(screen.getByRole('tab', { name: '앨범' }));
     await user.click(screen.getByRole('button', { name: /앨범 발매/ }));
     expect(game.getSnapshot().state.albumsReleased).toBe(1);
@@ -250,10 +261,113 @@ describe('App 진행 화면', () => {
     expect(game.getSnapshot().state.endingSeen).toBe(true);
   });
 
+  it('엔딩 모달: 계속하기에 초점이 가고 Escape로 닫힌다', async () => {
+    const { game, user } = setup();
+    act(() => game.dispatch({ type: 'devAdd', what: 'albums', amount: 5 }));
+    expect(screen.getByRole('button', { name: '계속하기' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(game.getSnapshot().state.endingSeen).toBe(true);
+  });
+
+  it('받을 작곡 포인트는 곡 목표에 닿았을 때만 보인다', () => {
+    const { game } = setup();
+    expect(screen.queryByText(/받을 작곡 포인트 \+/)).toBeNull();
+    act(() => game.dispatch({ type: 'devAddNotes', amount: FIRST_SONG_GOAL }));
+    expect(screen.getByText(/받을 작곡 포인트 \+1/)).toBeInTheDocument();
+  });
+
+  it('맡은 첫 악기가 안 보여도(곡 처음) 열린 매니저 토글은 모두 보인다', () => {
+    const { game } = setup();
+    act(() => game.dispatch({ type: 'devAdd', what: 'songs', amount: 7 }));
+    expect(screen.queryByRole('button', { name: '리듬기타 구매' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /드럼·베이스 매니저/ })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /리듬기타·키보드 매니저/ })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /리드기타 매니저/ })).toBeNull();
+  });
+
+  it('고른 탭이 닫혀 악기 탭으로 돌아가면, 그 탭이 다시 열려도 저절로 돌아가지 않는다', async () => {
+    const { game, user } = setup();
+    act(() => game.dispatch({ type: 'devAdd', what: 'songs', amount: 1 }));
+    await user.click(screen.getByRole('tab', { name: '선곡' }));
+    act(() => game.dispatch({ type: 'importCode', code: exportCode(initialState(), 1) }));
+    expect(screen.getByRole('tab', { name: '악기' })).toHaveAttribute('aria-selected', 'true');
+    act(() => game.dispatch({ type: 'devAdd', what: 'songs', amount: 1 }));
+    expect(screen.getByRole('tab', { name: '선곡' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: '악기' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('매니저가 열리면 악기 탭에 토글이 있고, 끌 수 있다', async () => {
     const { game, user } = setup();
     act(() => game.dispatch({ type: 'devAdd', what: 'songs', amount: 5 }));
     await user.click(screen.getByRole('checkbox', { name: /드럼·베이스 매니저/ }));
     expect(game.getSnapshot().state.managers.managerRhythm).toBe(false);
+  });
+
+  it('업그레이드 탭의 자동 구매 토글을 끄고 켠다', async () => {
+    const { game, user } = setup();
+    act(() => game.dispatch({ type: 'devAdd', what: 'songs', amount: 9 }));
+    await user.click(screen.getByRole('tab', { name: '업그레이드' }));
+    const box = screen.getByRole('checkbox', { name: /자동 구매/ });
+    const before = game.getSnapshot().state.managers.autoUpgrades;
+    await user.click(box);
+    expect(game.getSnapshot().state.managers.autoUpgrades).toBe(!before);
+    await user.click(box);
+    expect(game.getSnapshot().state.managers.autoUpgrades).toBe(before);
+  });
+
+  it('루퍼 표시: 열리면 녹음 안내, 한 마디 치고 다음 마디가 되면 반복 표시', () => {
+    const clock = { perf: 1000 };
+    const game = new Game({ perfNow: () => clock.perf, wallNow: () => 1_700_000_000_000, storage: memoryStorage() });
+    render(
+      <GameProvider game={game}>
+        <App />
+      </GameProvider>,
+    );
+    act(() => game.dispatch({ type: 'devAdd', what: 'songs', amount: 3 }));
+    expect(screen.getByText('루퍼: 한 마디 쳐서 녹음')).toBeInTheDocument();
+    act(() => game.dispatch({ type: 'tap' })); // 박 0
+    const barMs = (60000 / game.getSnapshot().state.song.bpm) * game.getSnapshot().state.song.meter;
+    clock.perf += barMs * 1.5; // 다음 마디 안
+    act(() => game.step());
+    expect(screen.getByText('루퍼 ●(1박 반복)')).toBeInTheDocument();
+  });
+
+  it('앨범 탭에서 페달을 사고 장착한다', async () => {
+    const { game, user } = setup();
+    act(() => {
+      game.dispatch({ type: 'devAdd', what: 'songs', amount: 10 });
+      game.dispatch({ type: 'devAdd', what: 'albums', amount: 1 });
+      game.dispatch({ type: 'devAdd', what: 'fans', amount: 5 });
+    });
+    await user.click(screen.getByRole('tab', { name: '앨범' }));
+    await user.click(screen.getByRole('button', { name: '오버드라이브 구매' }));
+    expect(game.getSnapshot().state.pedals.overdrive).toBe(1);
+    await user.click(screen.getByRole('button', { name: '오버드라이브 장착' }));
+    expect(game.getSnapshot().state.equipped).toContain('overdrive');
+    expect(screen.getByRole('button', { name: '오버드라이브 해제' })).toBeInTheDocument();
+    expect(screen.getByText('현재 리드기타·리듬기타 생산 ×1.5 → 다음 리드기타·리듬기타 생산 ×2')).toBeInTheDocument();
+    expect(screen.getByText('패드 획득 ×1.5 (Lv 1 기준)')).toBeInTheDocument();
+  });
+
+  it('자동 곡 완성 최소 포인트: 지우면 값이 그대로, "20"을 치면 20, 나가면 입력칸이 게임 값으로', async () => {
+    const { game, user } = setup();
+    act(() => {
+      game.dispatch({ type: 'devAdd', what: 'songs', amount: 10 });
+      game.dispatch({ type: 'devAdd', what: 'albums', amount: 1 });
+      game.dispatch({ type: 'setAutoComplete', enabled: true, minPoints: 5 });
+    });
+    await user.click(screen.getByRole('tab', { name: '앨범' }));
+    const input = screen.getByLabelText('자동 곡 완성 최소 포인트') as HTMLInputElement;
+    await user.clear(input);
+    expect(game.getSnapshot().state.autoComplete.minPoints).toBe(5);
+    expect(input.value).toBe('');
+    await user.type(input, '20');
+    expect(game.getSnapshot().state.autoComplete.minPoints).toBe(20);
+    expect(input.value).toBe('20');
+    await user.clear(input);
+    await user.tab();
+    expect(input.value).toBe('20');
+    expect(game.getSnapshot().state.autoComplete).toEqual({ enabled: true, minPoints: 20 });
   });
 });

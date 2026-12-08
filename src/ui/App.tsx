@@ -32,8 +32,9 @@ export function App() {
   const { snap } = useGame();
   const [picked, setTab] = useState<Tab>('instruments');
   const tabs = TABS.filter((t) => t.open(snap.state));
-  // 고른 탭이 (세이브 교체 등으로) 닫혔으면 악기 탭으로
+  // 고른 탭이 (세이브 교체 등으로) 닫혔으면 악기 탭으로. 고른 값도 바꿔 그 탭이 다시 열릴 때 저절로 돌아가지 않게 한다
   const tab = tabs.some((t) => t.id === picked) ? picked : 'instruments';
+  if (tab !== picked) setTab(tab);
   return (
     <div className="app">
       <TopBar />
