@@ -15,7 +15,8 @@
 
 - `npm run dev` — 개발 서버(http://localhost:5173/band-master/), 개발 도구(시간 ×10·×100, 음표 지급)가 보인다
 - `npx vitest run` — 전체 테스트(밸런스 시뮬레이터 포함)
-- `npm run sim` — 시뮬레이터만, 결과 숫자를 출력
+- `npm run sim` — 시뮬레이터만, 결과 숫자를 출력(첫 곡 + 확인형)
+- `npm run sim:week` — 틈틈이 확인형 시뮬레이터(하루 5번 접속, 첫 앨범·엔딩 일수)
 - `npm run build` — 타입 검사 + 배포 빌드(`dist/`)
 - 커밋 전에 `npx vitest run`과 `npm run build`가 모두 통과해야 한다
 - 타입 검사는 `npm run build` 또는 `npx tsc --noEmit`. `tsc -b`는 쓰지 않는다(소스 옆에 .js를 만든다)
