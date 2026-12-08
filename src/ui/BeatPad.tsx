@@ -37,12 +37,12 @@ export function BeatPad() {
   // 마우스는 왼쪽 버튼만(오른쪽·가운데 버튼 무시)
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    game.dispatch({ type: 'tap' });
+    game.dispatch({ type: 'tap', atMs: e.timeStamp });
   };
 
   // pointerdown·키 입력을 거치지 않은 클릭(보조 기기 등)만 친다. 마우스·터치 클릭은 detail > 0
   const onClick = (e: MouseEvent<HTMLButtonElement>) => {
-    if (e.detail === 0) game.dispatch({ type: 'tap' });
+    if (e.detail === 0) game.dispatch({ type: 'tap', atMs: e.timeStamp });
   };
 
   // Space는 keyup에서 click이 따로 나는 브라우저가 있어 막는다
@@ -53,7 +53,7 @@ export function BeatPad() {
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
       e.preventDefault();
-      game.dispatch({ type: 'tap' });
+      game.dispatch({ type: 'tap', atMs: e.timeStamp });
     }
   };
 

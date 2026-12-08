@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { D } from '../core/num';
-import { initialState } from '../core/state';
+import { initialPad, initialState } from '../core/state';
 import { exportCode } from '../save/code';
 import { SAVE_VERSION } from '../save/serialize';
 import { SAVE_KEY, saveGame } from '../save/storage';
@@ -28,6 +28,40 @@ describe('Game', () => {
     expect(snap.state.notes.toNumber()).toBe(2);
     expect(snap.lastTap?.onBeat).toBe(true);
     expect(snap.tapSeq).toBe(1);
+  });
+
+  it('atMs를 주면 그 시각으로 판정한다', () => {
+    const { game, clock } = setup(); // 기준점 = perf 5000, 90 BPM(한 박 667ms)
+    clock.perf = 5800; // 지금은 5800이지만 입력은 그보다 앞선 시각
+    game.dispatch({ type: 'tap', atMs: 5300 }); // 박자 밖
+    expect(game.getSnapshot().lastTap?.onBeat).toBe(false);
+    game.dispatch({ type: 'tap', atMs: 5000 + 667 }); // 다음 박 정박(지금 시각 5800이면 박자 밖)
+    expect(game.getSnapshot().lastTap?.onBeat).toBe(true);
+  });
+
+  it('미래 시각(perfNow + 1000)이면 무시하고 perfNow로 판정한다', () => {
+    const { game, clock } = setup();
+    game.dispatch({ type: 'tap', atMs: clock.perf + 1000 });
+    expect(game.getSnapshot().lastTap?.onBeat).toBe(true); // perfNow = 기준점 = 정박
+    expect(game.getSnapshot().state.notes.toNumber()).toBe(2);
+  });
+
+  it('tapOffsetMs를 입력 시각에서 뺀다', () => {
+    const clock = { perf: 5000, wall: 1_000_000 };
+    const game = new Game({ perfNow: () => clock.perf, wallNow: () => clock.wall, storage: memoryStorage(), tapOffsetMs: 300 });
+    clock.perf = 5400;
+    game.dispatch({ type: 'tap', atMs: 5300 }); // 5300 - 300 = 5000 = 정박
+    expect(game.getSnapshot().lastTap?.onBeat).toBe(true);
+  });
+
+  it('setBeatOrigin: 기준점을 바꾸고 패드 기억을 지운다', () => {
+    const { game } = setup();
+    game.dispatch({ type: 'tap' });
+    expect(game.getSnapshot().state.pad.combo).toBe(1);
+    game.setBeatOrigin(7777);
+    const snap = game.getSnapshot();
+    expect(snap.beatOriginMs).toBe(7777);
+    expect(snap.state.pad).toEqual(initialPad());
   });
 
   it('구독자에게 알리고 스냅숏을 새로 만든다', () => {

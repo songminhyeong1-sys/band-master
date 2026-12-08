@@ -22,6 +22,8 @@ export interface GameDeps {
   perfNow: () => number;
   wallNow: () => number;
   storage: Storage;
+  /** 입력 지연 보정(ms). 입력 시각에서 뺀다. 기본 0 */
+  tapOffsetMs?: number;
 }
 
 export interface OfflineReport {
@@ -45,7 +47,7 @@ export interface Snapshot {
 }
 
 export type Action =
-  | { type: 'tap' }
+  | { type: 'tap'; atMs?: number }
   | { type: 'buyInstrument'; id: InstrumentId }
   | { type: 'buyUpgrade'; id: string }
   | { type: 'completeSong' }
@@ -100,6 +102,18 @@ export class Game {
     return this.deps.perfNow();
   }
 
+  /** 입력 이벤트 시각(atMs)이 말이 되면 그것을, 아니면 지금 시각을 쓴다. 지연 보정을 뺀다 */
+  private tapTime(atMs: number | undefined): number {
+    const now = this.deps.perfNow();
+    const ok = atMs !== undefined && Number.isFinite(atMs) && atMs > 0 && atMs <= now + 50;
+    return (ok ? atMs : now) - (this.deps.tapOffsetMs ?? 0);
+  }
+
+  /** 박자 기준점을 바꾸고 패드 기억을 지운다(곡이 바뀔 때 등) */
+  setBeatOrigin(ms: number): void {
+    this.set({ beatOriginMs: ms, state: { ...this.snap.state, pad: initialPad() } });
+  }
+
   private set(patch: Partial<Snapshot>): void {
     this.snap = { ...this.snap, ...patch };
     for (const fn of this.listeners) fn();
@@ -109,7 +123,7 @@ export class Game {
     const s = this.snap.state;
     switch (a.type) {
       case 'tap': {
-        const r = tap(s, this.deps.perfNow(), this.snap.beatOriginMs);
+        const r = tap(s, this.tapTime(a.atMs), this.snap.beatOriginMs);
         if (r.result.counted) this.set({ state: r.state, lastTap: r.result, tapSeq: this.snap.tapSeq + 1 });
         return;
       }
