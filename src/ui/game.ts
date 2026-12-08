@@ -17,8 +17,8 @@ import { loadGame, saveGame, type LoadSource } from '../save/storage';
 
 export const LOOP_MS = 50;
 export const AUTOSAVE_MS = 30_000;
-/** 한 번의 루프 사이가 이보다 길면(배경 탭) 오프라인 규칙으로 진행한다 */
-export const BACKGROUND_GAP_SEC = 60;
+/** 루프 사이가 이보다 길면 절전·탭 정지로 보고 오프라인 규칙으로 진행한다(브라우저의 숨은 탭 늦춤은 약 1분까지) */
+export const SLEEP_GAP_SEC = 120;
 
 export interface GameDeps {
   perfNow: () => number;
@@ -107,7 +107,7 @@ export class Game {
   /** 입력 이벤트 시각(atMs)이 말이 되면 그것을, 아니면 지금 시각을 쓴다. 지연 보정을 뺀다 */
   private tapTime(atMs: number | undefined): number {
     const now = this.deps.perfNow();
-    const ok = atMs !== undefined && Number.isFinite(atMs) && atMs > 0 && atMs <= now + 50;
+    const ok = atMs !== undefined && Number.isFinite(atMs) && atMs > 0 && atMs <= now + 50 && atMs >= now - 1000;
     return (ok ? atMs : now) - (this.deps.tapOffsetMs ?? 0);
   }
 
@@ -145,11 +145,10 @@ export class Game {
       case 'importCode':
         try {
           const r = importCode(a.code);
-          const prevIssue = this.snap.saveIssue;
-          this.set({ state: { ...r.state, pad: initialPad() }, importError: null, offline: null, saveIssue: null });
-          this.save();
-          // 저장소가 아예 막혀 있으면 저장 실패가 아니라 계속 '사용 불가'로 안내한다
-          if (prevIssue === 'unavailable' && this.snap.saveIssue === 'failed') this.set({ saveIssue: 'unavailable' });
+          // 저장소가 아예 막혀 있으면 '사용 불가'를 유지한다(저장 실패로 바뀌어 용량 안내가 뜨지 않게)
+          const issue = this.snap.saveIssue === 'unavailable' ? 'unavailable' : null;
+          this.set({ state: { ...r.state, pad: initialPad() }, importError: null, offline: null, saveIssue: issue });
+          this.save(true);
         } catch (e) {
           this.set({ importError: e instanceof SaveError ? e.message : '세이브 코드를 읽지 못했습니다' });
         }
@@ -171,29 +170,37 @@ export class Game {
     const now = this.deps.perfNow();
     const realSec = (now - this.lastPerf) / 1000;
     this.lastPerf = now;
-    if (realSec > BACKGROUND_GAP_SEC) {
-      // 배경 탭 등으로 오래 멈췄다: 탭을 닫았다 연 것과 같은 규칙(최대 1시간, 나눠서 tick)
+    if (realSec > SLEEP_GAP_SEC) {
+      // 절전·탭 정지: 탭을 닫았다 연 것과 같은 규칙(최대 1시간). 아직 안 닫은 알림이 있으면 더한다
       const r = applyOffline(this.snap.state, realSec);
-      this.set({ state: r.state, offline: { seconds: r.appliedSec, gained: r.gained } });
+      const prev = this.snap.offline;
+      const offline = r.gained.gt(0)
+        ? { seconds: (prev?.seconds ?? 0) + r.appliedSec, gained: (prev?.gained ?? D(0)).add(r.gained) }
+        : prev;
+      this.set({ state: r.state, offline });
     } else {
-      const next = tick(this.snap.state, realSec * this.snap.speed);
-      if (next !== this.snap.state) this.set({ state: next });
+      // 열어 둔 탭은(숨겨져 타이머가 늦어져도) 플레이 중: 1초 이하로 나눠 진행한다
+      let st = this.snap.state;
+      for (let left = realSec * this.snap.speed; left > 0; left -= 1) st = tick(st, Math.min(1, left));
+      if (st !== this.snap.state) this.set({ state: st });
     }
     // 벽시계가 뒤로 갔을 때도(elapsed < 0) 저장해 기준 시각을 다시 잡는다
     const elapsed = this.deps.wallNow() - this.lastSaveWall;
     if (elapsed >= AUTOSAVE_MS || elapsed < 0) this.save();
   }
 
-  save(): void {
+  /** retryUnavailable: 세이브 코드를 불러온 직후처럼 저장소가 돌아왔을 수 있을 때 'unavailable'이어도 한 번 시도한다 */
+  save(retryUnavailable = false): void {
     const issue = this.snap.saveIssue;
-    if (issue === 'newer' || issue === 'unavailable') return;
+    if (issue === 'newer' || (issue === 'unavailable' && !retryUnavailable)) return;
     const r = saveGame(this.deps.storage, this.snap.state, this.deps.wallNow());
     // 성공이든 실패든 기준 시각을 갱신한다(실패해도 50ms마다 재시도하지 않고 다음 주기에 다시 시도)
     this.lastSaveWall = this.deps.wallNow();
     if (r === 'newer') this.set({ saveIssue: 'newer' });
     else if (r === 'failed') {
-      if (issue !== 'failed') this.set({ saveIssue: 'failed' });
-    } else if (issue === 'failed') this.set({ saveIssue: null });
+      // 사용 불가였다면 계속 사용 불가로 안내(용량 부족 안내가 뜨지 않게)
+      if (issue !== 'failed' && issue !== 'unavailable') this.set({ saveIssue: 'failed' });
+    } else if (issue === 'failed' || issue === 'unavailable') this.set({ saveIssue: null });
   }
 
   exportCode(): string {

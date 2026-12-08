@@ -55,6 +55,11 @@ describe('tap', () => {
     const early = tap(first.state, -200, 0); // 박 0의 다른 쪽
     expect(early.result.counted).toBe(false);
   });
+  it('같은 박·더 이른 박의 오래된 시각은 세지 않는다', () => {
+    const first = tap(s120(), 500, 0); // 박 1
+    expect(tap(first.state, 480, 0).result.counted).toBe(false); // 같은 박, 더 이른 시각
+    expect(tap(first.state, 20, 0).result.counted).toBe(false); // 더 이른 박(0)
+  });
   it('다음 박으로 넘어가면 다시 센다', () => {
     const first = tap(s120(), 0, 0);
     expect(tap(first.state, 260, 0).result.counted).toBe(true); // 가장 가까운 박 = 1

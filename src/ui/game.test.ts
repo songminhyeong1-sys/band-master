@@ -30,13 +30,36 @@ describe('Game', () => {
     expect(snap.tapSeq).toBe(1);
   });
 
-  it('atMs를 주면 그 시각으로 판정한다', () => {
-    const { game, clock } = setup(); // 기준점 = perf 5000, 90 BPM(한 박 667ms)
-    clock.perf = 5800; // 지금은 5800이지만 입력은 그보다 앞선 시각
-    game.dispatch({ type: 'tap', atMs: 5300 }); // 박자 밖
-    expect(game.getSnapshot().lastTap?.onBeat).toBe(false);
-    game.dispatch({ type: 'tap', atMs: 5000 + 667 }); // 다음 박 정박(지금 시각 5800이면 박자 밖)
+  it('atMs를 주면 그 시각으로 판정한다(perfNow와 다르게)', () => {
+    const { game, clock } = setup(); // 기준점 = perf 5000, 90 BPM(한 박 666.67ms, 3박 = 2000ms)
+    clock.perf = 5300; // 지금 시각이면 박자 밖
+    game.dispatch({ type: 'tap', atMs: 5000 }); // 입력 시각은 정박
     expect(game.getSnapshot().lastTap?.onBeat).toBe(true);
+    clock.perf = 5800; // 지금 시각이면 박자 밖(다음 박에서 133ms)
+    game.dispatch({ type: 'tap', atMs: 5667 }); // 입력 시각은 다음 박 정박
+    expect(game.getSnapshot().lastTap).toMatchObject({ counted: true, onBeat: true });
+  });
+
+  /** now에서 atMs로 한 번 눌렀을 때 정박 판정이 났는지. 기준점 5000, 박 3 = 7000, 박 6 = 9000 */
+  function onBeatFor(now: number, atMs: number): boolean {
+    const { game, clock } = setup();
+    clock.perf = now;
+    game.dispatch({ type: 'tap', atMs });
+    return game.getSnapshot().lastTap!.onBeat;
+  }
+
+  it('atMs 경계: now + 50은 받고 now + 51은 now로 판정', () => {
+    // now = 6900(박 3에서 -100ms, 박자 밖). atMs 6950은 박에서 -50ms(정박)
+    expect(onBeatFor(6900, 6950)).toBe(true);
+    expect(onBeatFor(6900, 6951)).toBe(false);
+  });
+
+  it('atMs가 NaN·0·1초보다 오래됐으면 now로 판정', () => {
+    // now = 7100(박 3에서 +100ms, 박자 밖)
+    expect(onBeatFor(7100, 7000)).toBe(true); // 100ms 전 입력은 받는다
+    expect(onBeatFor(7100, NaN)).toBe(false);
+    expect(onBeatFor(7100, 0)).toBe(false);
+    expect(onBeatFor(9100, 7000)).toBe(false); // 2100ms 전(now - 2000보다 오래됨)
   });
 
   it('미래 시각(perfNow + 1000)이면 무시하고 perfNow로 판정한다', () => {
@@ -197,11 +220,34 @@ describe('Game', () => {
     expect(game.getSnapshot().saveIssue).toBe('unavailable');
   });
 
-  it('배경 탭 등으로 60초 넘게 멈췄다 돌아오면 오프라인 규칙(최대 1시간)으로 진행하고 알린다', () => {
-    const { game, clock } = setup();
-    game.dispatch({ type: 'devAddNotes', amount: 15 });
-    game.dispatch({ type: 'buyInstrument', id: 'drums' }); // 초당 0.5
-    const before = game.getSnapshot().state.notes.toNumber();
+  function withDrums() {
+    const r = setup();
+    r.game.dispatch({ type: 'devAddNotes', amount: 15 });
+    r.game.dispatch({ type: 'buyInstrument', id: 'drums' }); // 초당 0.5
+    return { ...r, before: r.game.getSnapshot().state.notes.toNumber() };
+  }
+
+  it('열어 둔 탭의 61초 공백 세 번은 모두 온라인 시간(알림 없음, 183초치 전부)', () => {
+    const { game, clock, before } = withDrums();
+    for (let i = 0; i < 3; i++) {
+      clock.perf += 61_000;
+      game.step();
+    }
+    const snap = game.getSnapshot();
+    expect(snap.offline).toBeNull();
+    expect(snap.state.notes.toNumber() - before).toBeCloseTo(0.5 * 183);
+  });
+
+  it('60초 이하 공백도 그만큼 진행한다', () => {
+    const { game, clock, before } = withDrums();
+    clock.perf += 60_000;
+    game.step();
+    expect(game.getSnapshot().state.notes.toNumber() - before).toBeCloseTo(30);
+    expect(game.getSnapshot().offline).toBeNull();
+  });
+
+  it('2분 넘는 공백(절전 등)은 오프라인 규칙: 최대 1시간 + 알림', () => {
+    const { game, clock, before } = withDrums();
     clock.perf += 2 * 3600 * 1000;
     game.step();
     const snap = game.getSnapshot();
@@ -210,11 +256,20 @@ describe('Game', () => {
     expect(snap.offline?.gained.toNumber()).toBeCloseTo(0.5 * 3600);
   });
 
-  it('60초 이하의 공백은 그냥 tick하고 알림을 띄우지 않는다', () => {
-    const { game, clock } = setup();
-    game.dispatch({ type: 'devAddNotes', amount: 15 });
-    game.dispatch({ type: 'buyInstrument', id: 'drums' });
-    clock.perf += 30_000;
+  it('닫지 않은 알림이 있으면 다음 오프라인 공백이 더해진다', () => {
+    const { game, clock } = withDrums();
+    for (let i = 0; i < 2; i++) {
+      clock.perf += 2 * 3600 * 1000;
+      game.step();
+    }
+    const o = game.getSnapshot().offline!;
+    expect(o.seconds).toBe(7200);
+    expect(o.gained.toNumber()).toBeCloseTo(0.5 * 7200);
+  });
+
+  it('획득이 0이면 알림을 띄우지 않는다', () => {
+    const { game, clock } = setup(); // 악기 없음
+    clock.perf += 2 * 3600 * 1000;
     game.step();
     expect(game.getSnapshot().offline).toBeNull();
   });

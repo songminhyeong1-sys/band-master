@@ -2,13 +2,14 @@
  * 박자 패드. 화면의 점 4개가 박을 보여 줘서 소리를 꺼도 박자를 맞출 수 있다.
  * 마우스·터치는 pointerdown, 키보드는 Space/Enter(꾹 누름 반복은 무시)로 누른다.
  */
-import { useEffect, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { memo, useEffect, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { beatInBar } from '../core/beat';
 import { formatNum } from '../core/num';
+import { OFF_BEAT_MULT } from '../core/tap';
 import { useGame, useGameInstance } from './GameContext';
 
 /** 박 점 4개. 50ms 루프와 무관하게 화면 프레임(rAF)마다 박을 계산하고, 박 번호가 바뀔 때만 다시 그린다 */
-function BeatDots() {
+const BeatDots = memo(function BeatDots() {
   const game = useGameInstance();
   const current = () => {
     const { beatOriginMs, state } = game.getSnapshot();
@@ -32,7 +33,7 @@ function BeatDots() {
       ))}
     </div>
   );
-}
+});
 
 export function BeatPad() {
   const { game, snap } = useGame();
@@ -63,7 +64,7 @@ export function BeatPad() {
   };
 
   let info = '박자에 맞춰 누르세요';
-  if (t) info = t.onBeat ? `정박 ×${t.mult.toFixed(1)} · 콤보 ${t.combo} · +${formatNum(t.gain)}` : `박자 밖 ×0.25 · +${formatNum(t.gain)}`;
+  if (t) info = t.onBeat ? `정박 ×${t.mult.toFixed(1)} · 콤보 ${t.combo} · +${formatNum(t.gain)}` : `박자 밖 ×${OFF_BEAT_MULT} · +${formatNum(t.gain)}`;
 
   return (
     <section className="pad-area">

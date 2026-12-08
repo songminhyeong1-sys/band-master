@@ -34,8 +34,8 @@ export function tapBaseGain(s: GameState, fx: Effects = effects(s)): Decimal {
 export function tap(s: GameState, tMs: number, originMs: number): { state: GameState; result: TapResult } {
   const bpm = s.song.bpm;
   const { beat, offsetMs } = nearestBeat(tMs, originMs, bpm);
-  // 가장 가까운 박마다 1회만 센다
-  if (beat === s.pad.lastTapBeat) {
+  // 가장 가까운 박마다 1회만 센다(이미 센 박이거나 그보다 이른 박이면 무시)
+  if (beat <= s.pad.lastTapBeat) {
     return { state: s, result: { counted: false, onBeat: false, mult: 0, gain: D(0), combo: s.pad.combo } };
   }
   const fx = effects(s);
