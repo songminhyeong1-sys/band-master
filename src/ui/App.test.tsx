@@ -40,6 +40,27 @@ describe('App', () => {
     expect(screen.getByLabelText('드럼 보유')).toHaveTextContent('1');
   });
 
+  it('드럼 ×10·최대 구매', async () => {
+    const { game, user } = setup();
+    act(() => game.dispatch({ type: 'devAddNotes', amount: 53 })); // 15 + 18 + 20
+    expect(screen.getByRole('button', { name: '드럼 10대 구매' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '드럼 최대 구매' })).toHaveTextContent('최대 3');
+    await user.click(screen.getByRole('button', { name: '드럼 최대 구매' }));
+    expect(screen.getByLabelText('드럼 보유')).toHaveTextContent('3');
+    act(() => game.dispatch({ type: 'devAddNotes', amount: 1e4 }));
+    await user.click(screen.getByRole('button', { name: '드럼 10대 구매' }));
+    expect(screen.getByLabelText('드럼 보유')).toHaveTextContent('13');
+  });
+
+  it('전체 구매: 싼 것부터 살 수 있는 만큼, 살 게 없으면 꺼짐', async () => {
+    const { game, user } = setup();
+    expect(screen.getByRole('button', { name: '전체 구매' })).toBeDisabled();
+    act(() => game.dispatch({ type: 'devAddNotes', amount: 20 }));
+    await user.click(screen.getByRole('button', { name: '전체 구매' }));
+    expect(screen.getByLabelText('드럼 보유')).toHaveTextContent('1');
+    expect(screen.getByRole('button', { name: '전체 구매' })).toBeDisabled(); // 5 ♪ 남음
+  });
+
   it('곡을 완성하면 작곡 포인트가 보인다', async () => {
     const { game, user } = setup();
     expect(screen.queryByLabelText('작곡 포인트')).toBeNull();

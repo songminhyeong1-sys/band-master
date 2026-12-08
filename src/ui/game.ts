@@ -9,7 +9,7 @@ import type { Milestone } from '../content/milestones';
 import type { PedalId } from '../content/pedals';
 import { releaseAlbum } from '../core/album';
 import { beatMs, nearestBeat } from '../core/beat';
-import { buyInstrument, buyUpgrade } from '../core/buy';
+import { buyAll, buyInstrument, buyInstrumentMany, buyUpgrade } from '../core/buy';
 import { looperGain, recordTap, rollLooper } from '../core/looper';
 import { D, type Decimal } from '../core/num';
 import { buyPedal, equipPedal, unequipPedal } from '../core/pedals';
@@ -79,6 +79,10 @@ export interface Snapshot {
 export type Action =
   | { type: 'tap'; atMs?: number }
   | { type: 'buyInstrument'; id: InstrumentId }
+  /** 같은 악기 여러 대: 숫자면 그만큼 다 살 수 있을 때만, 'max'면 살 수 있는 만큼 */
+  | { type: 'buyInstrumentMany'; id: InstrumentId; count: number | 'max' }
+  /** 전체 구매: 보이는 악기·업그레이드를 싼 것부터 살 게 없을 때까지 */
+  | { type: 'buyAll' }
   | { type: 'buyUpgrade'; id: string }
   | { type: 'completeSong' }
   | { type: 'importCode'; code: string }
@@ -239,6 +243,14 @@ export class Game {
         const next = buyInstrument(s, a.id);
         this.set({ state: next });
         if (next !== s) this.emit({ type: 'purchase' });
+        return;
+      }
+      case 'buyInstrumentMany':
+      case 'buyAll': {
+        const next = a.type === 'buyAll' ? buyAll(s) : buyInstrumentMany(s, a.id, a.count);
+        if (next === s) return;
+        this.set({ state: next });
+        this.emit({ type: 'purchase' });
         return;
       }
       case 'buyUpgrade': {

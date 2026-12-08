@@ -3,8 +3,8 @@
  */
 import { GENRES, type GenreId } from './genres';
 
-/** 첫 곡을 완성하려면 이번 곡에서 벌어야 하는 음표. 계획 1에서 첫 곡 시뮬레이터로 맞춘 값(약 86분) */
-export const FIRST_SONG_GOAL = 1e10;
+/** 첫 곡을 완성하려면 이번 곡에서 벌어야 하는 음표. 계속 플레이 약 72분(1e10이면 86분인데 마지막 업그레이드 뒤 27분 동안 악기만 사서 줄임, 결정 60) */
+export const FIRST_SONG_GOAL = 5e9;
 
 /** 정박 판정 창(±ms) 기본값 */
 export const BASE_BEAT_WINDOW_MS = 80;

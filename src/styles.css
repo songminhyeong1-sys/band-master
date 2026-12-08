@@ -58,6 +58,8 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .row-main { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .row-owned { color: var(--accent); font-variant-numeric: tabular-nums; }
 .row-sub { color: var(--muted); font-size: 0.85rem; }
+.buy-group { display: flex; gap: 4px; flex-shrink: 0; }
+.bulk-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .empty { color: var(--muted); }
 
 .settings { display: flex; flex-direction: column; gap: 8px; }
